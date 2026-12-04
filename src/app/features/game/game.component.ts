@@ -54,6 +54,7 @@ export class GameComponent implements OnInit, OnDestroy {
 
   readonly state     = this.store.state;
   readonly mode      = this.store.mode;
+  readonly aiDifficulty = this.store.aiDifficulty;
   readonly myMark    = this.store.myMark;
   readonly connected = this.store.connected;
   readonly opponentReconnecting = this.socket.opponentReconnecting;

@@ -3,9 +3,10 @@
  * All TypeScript interfaces and types used across the app.
  */
 
-export type Mark     = 'X' | 'O' | null;
-export type GameMode = 'ai' | 'mp' | null;
-export type Screen   = 'loading' | 'menu' | 'auth' | 'lobby' | 'waiting' | 'game' | 'guide';
+export type Mark         = 'X' | 'O' | null;
+export type GameMode     = 'ai' | 'mp' | null;
+export type AiDifficulty = 'easy' | 'medium' | 'hard';
+export type Screen       = 'loading' | 'menu' | 'auth' | 'lobby' | 'waiting' | 'game' | 'guide';
 export type RoomRole = 'host' | 'guest' | null;
 
 export interface Cell {
@@ -28,6 +29,7 @@ export interface QuickPlayEvent {
 export interface GameState {
   screen:      Screen;
   mode:        GameMode;
+  aiDifficulty: AiDifficulty;
   nickname:    string;
   myMark:      'X' | 'O';
   gridSize:    number;

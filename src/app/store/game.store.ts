@@ -9,7 +9,7 @@
  * mid-game restores the current board, scores, and room state.
  */
 import { Injectable, signal, computed, effect } from '@angular/core';
-import { GameState, Cell, Mark } from '../models/game.models';
+import { GameState, Cell, Mark, AiDifficulty } from '../models/game.models';
 import { environment } from '../../environments/environment';
 
 const GRID_START    = environment.gridStart;
@@ -20,6 +20,7 @@ const SESSION_TTL   = 1000 * 60 * 60 * 12; // 12 hours
 interface PersistedSession {
   savedAt:       number;
   mode:          GameState['mode'];
+  aiDifficulty?: AiDifficulty;
   nickname:      string;
   myMark:        'X' | 'O';
   gridSize:      number;
@@ -57,6 +58,7 @@ export class GameStore {
   readonly p2Name        = computed(() => this._state().p2Name);
   readonly myMark        = computed(() => this._state().myMark);
   readonly mode          = computed(() => this._state().mode);
+  readonly aiDifficulty  = computed(() => this._state().aiDifficulty);
   readonly room          = computed(() => this._state().room);
   readonly expanding     = computed(() => this._state().expanding);
   readonly connected     = computed(() => this._state().connected);
@@ -112,6 +114,7 @@ export class GameStore {
     const payload: PersistedSession = {
       savedAt:       Date.now(),
       mode:          s.mode,
+      aiDifficulty:  s.aiDifficulty,
       nickname:      s.nickname,
       myMark:        s.myMark,
       gridSize:      s.gridSize,
@@ -164,6 +167,7 @@ export class GameStore {
         ...base,
         screen:        saved.mode ? 'game' : 'waiting',
         mode:          saved.mode ?? null,
+        aiDifficulty:  (saved.aiDifficulty === 'easy' || saved.aiDifficulty === 'hard') ? saved.aiDifficulty : 'medium',
         nickname:      saved.nickname || base.nickname,
         myMark:        saved.myMark === 'O' ? 'O' : 'X',
         gridSize:      size,
@@ -207,6 +211,7 @@ export class GameStore {
     return {
       screen:        'loading',
       mode:          null,
+      aiDifficulty:  'medium',
       nickname:      savedNick,
       myMark:        'X',
       gridSize:      GRID_START,

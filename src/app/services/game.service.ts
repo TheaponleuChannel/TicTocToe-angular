@@ -7,7 +7,7 @@
 import { Injectable } from '@angular/core';
 import { Router } from '@angular/router';
 import { GameStore } from '../store/game.store';
-import { Cell, Mark, GameMode, MoveResult, ServerRoom, Screen } from '../models/game.models';
+import { Cell, Mark, GameMode, AiDifficulty, MoveResult, ServerRoom, Screen } from '../models/game.models';
 import { environment } from '../../environments/environment';
 
 const GRID_START  = environment.gridStart;
@@ -205,9 +205,15 @@ export class GameService {
   }
 
   /* ── Game lifecycle ─────────────────────────────────────── */
-  startGame(mode: GameMode, p1: string, p2: string, myMark: 'X'|'O' = 'X'): void {
+  startGame(
+    mode: GameMode,
+    p1: string,
+    p2: string,
+    myMark: 'X'|'O' = 'X',
+    aiDifficulty: AiDifficulty = 'medium',
+  ): void {
     this.store.patch({
-      mode, p1Name: p1, p2Name: p2, myMark,
+      mode, aiDifficulty, p1Name: p1, p2Name: p2, myMark,
       gridSize:    GRID_START,
       cells:       this.store.buildCells(GRID_START),
       currentTurn: 'X',
@@ -264,30 +270,152 @@ export class GameService {
   }
 
   /* ── AI ─────────────────────────────────────────────────── */
-  getBestMove(board: Mark[], size: number, aiMark: 'X'|'O'): number {
-    const human: Mark = aiMark === 'X' ? 'O' : 'X';
-    const empty = board.reduce<number[]>((a, v, i) => (v === null ? [...a, i] : a), []);
-    if (empty.length === 0) return -1;
+  getBestMove(board: Mark[], size: number, aiMark: 'X'|'O', difficulty: AiDifficulty = 'medium'): number {
+    const human: 'X'|'O' = aiMark === 'X' ? 'O' : 'X';
+    const candidates = this._getCandidateCells(board, size);
+    if (candidates.length === 0) return -1;
 
-    for (const idx of empty) {
+    // 1. Always take an immediate winning move
+    for (const idx of candidates) {
       board[idx] = aiMark;
       const r = this.checkResult(board, size);
       board[idx] = null;
       if (r.winner === aiMark) return idx;
     }
-    for (const idx of empty) {
-      board[idx] = human;
-      const r = this.checkResult(board, size);
-      board[idx] = null;
-      if (r.winner === human) return idx;
+
+    // 2. Block immediate opponent winning move (Easy misses ~50% of blocks)
+    const shouldBlockWin = difficulty !== 'easy' || Math.random() < 0.5;
+    if (shouldBlockWin) {
+      for (const idx of candidates) {
+        board[idx] = human;
+        const r = this.checkResult(board, size);
+        board[idx] = null;
+        if (r.winner === human) return idx;
+      }
     }
 
-    let best = -Infinity, bestIdx = empty[Math.floor(empty.length / 2)];
-    for (const idx of empty) {
-      const sc = this._heuristic(board, idx, size, aiMark, human as 'X'|'O');
-      if (sc > best) { best = sc; bestIdx = idx; }
+    // 3. Score candidate cells according to difficulty
+    const scored = candidates.map(idx => ({
+      idx,
+      score: difficulty === 'hard'
+        ? this._hardHeuristic(board, idx, size, aiMark, human)
+        : this._heuristic(board, idx, size, aiMark, human),
+    }));
+    scored.sort((a, b) => b.score - a.score);
+
+    if (difficulty === 'easy') {
+      const poolSize = Math.min(8, scored.length);
+      return scored[Math.floor(Math.random() * poolSize)].idx;
     }
-    return bestIdx;
+
+    if (difficulty === 'medium') {
+      const topScore = scored[0].score;
+      const nearTop = scored.filter(s => s.score >= topScore * 0.85).slice(0, 3);
+      return nearTop[Math.floor(Math.random() * nearTop.length)].idx;
+    }
+
+    return scored[0].idx;
+  }
+
+  private _getCandidateCells(board: Mark[], size: number): number[] {
+    let hasPieces = false;
+    const near = new Set<number>();
+    const radius = 2;
+
+    for (let idx = 0; idx < board.length; idx++) {
+      if (board[idx] === null) continue;
+      hasPieces = true;
+      const r = Math.floor(idx / size), c = idx % size;
+      for (let dr = -radius; dr <= radius; dr++) {
+        for (let dc = -radius; dc <= radius; dc++) {
+          const nr = r + dr, nc = c + dc;
+          if (nr < 0 || nr >= size || nc < 0 || nc >= size) continue;
+          const ni = nr * size + nc;
+          if (board[ni] === null) near.add(ni);
+        }
+      }
+    }
+
+    if (!hasPieces) {
+      const mid = Math.floor(size / 2);
+      return [mid * size + mid];
+    }
+    if (near.size > 0) return Array.from(near);
+
+    const allEmpty: number[] = [];
+    for (let i = 0; i < board.length; i++) {
+      if (board[i] === null) allEmpty.push(i);
+    }
+    return allEmpty;
+  }
+
+  private _hardHeuristic(board: Mark[], idx: number, size: number, ai: 'X'|'O', human: 'X'|'O'): number {
+    const DIRS: [number, number][] = [[0,1],[1,0],[1,1],[1,-1]];
+    const r = Math.floor(idx / size), c = idx % size;
+    let total = 0;
+
+    for (const mark of [ai, human] as ('X'|'O')[]) {
+      const isAttack = mark === ai;
+      let openThrees = 0;
+      let fours = 0;
+      let markScore = 0;
+
+      board[idx] = mark;
+      for (const [dr, dc] of DIRS) {
+        let count = 1;
+        let openEnds = 0;
+
+        for (const d of [-1, 1]) {
+          let k = 1;
+          while (k < WIN_LENGTH) {
+            const nr = r + dr * d * k, nc = c + dc * d * k;
+            if (nr < 0 || nr >= size || nc < 0 || nc >= size) break;
+            const cell = board[nr * size + nc];
+            if (cell === mark) {
+              count++;
+              k++;
+            } else {
+              if (cell === null) openEnds++;
+              break;
+            }
+          }
+        }
+
+        if (count >= WIN_LENGTH) {
+          markScore += 1_000_000;
+        } else if (count === 4 && openEnds === 2) {
+          fours++;
+          markScore += 120_000;
+        } else if (count === 4 && openEnds === 1) {
+          fours++;
+          markScore += 22_000;
+        } else if (count === 3 && openEnds === 2) {
+          openThrees++;
+          markScore += 14_000;
+        } else if (count === 3 && openEnds === 1) {
+          markScore += 1_500;
+        } else if (count === 2 && openEnds === 2) {
+          markScore += 600;
+        } else if (count === 2 && openEnds === 1) {
+          markScore += 90;
+        } else if (openEnds === 2) {
+          markScore += 15;
+        }
+      }
+      board[idx] = null;
+
+      // Double-threat fork bonuses (4+3 or double open-3)
+      if (fours >= 2) markScore += 180_000;
+      else if (fours >= 1 && openThrees >= 1) markScore += 95_000;
+      else if (openThrees >= 2) markScore += 45_000;
+
+      // Slightly prioritize attack on equal threats, strong defense against player forks
+      total += isAttack ? markScore * 1.12 : markScore;
+    }
+
+    const center = (size - 1) / 2;
+    total -= (Math.abs(r - center) + Math.abs(c - center)) * 2;
+    return total;
   }
 
   private _heuristic(board: Mark[], idx: number, size: number, ai: 'X'|'O', human: 'X'|'O'): number {

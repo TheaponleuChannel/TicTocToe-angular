@@ -8,7 +8,12 @@
     <button class="btn-back" type="button" (click)="requestExit()">‹ {{ 'common.menu' | t }}</button>
 
     <app-badge [color]="mode() === 'mp' ? 'o' : 'x'">
-      {{ (mode() === 'mp' ? 'game.modeOnline' : 'game.modeAi') | t }}
+      <ng-container *ngIf="mode() === 'mp'; else aiBadge">
+        {{ 'game.modeOnline' | t }}
+      </ng-container>
+      <ng-template #aiBadge>
+        {{ 'game.modeAi' | t }} · {{ ('ai.' + aiDifficulty()) | t }}
+      </ng-template>
     </app-badge>
 
     <div class="topbar-right">

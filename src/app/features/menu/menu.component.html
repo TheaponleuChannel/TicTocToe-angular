@@ -19,7 +19,7 @@
   </header>
 
   <nav class="menu-buttons" role="navigation">
-    <app-button variant="primary" (clicked)="startAI()">
+    <app-button variant="primary" (clicked)="openAiPicker()">
       <span class="btn-icon">🤖</span>
       <span class="btn-col">
         <span class="btn-label">{{ 'menu.playAi' | t }}</span>
@@ -53,3 +53,28 @@
     &nbsp;<span class="o-color">●</span>
   </footer>
 </div>
+
+<!-- ── AI Difficulty Picker Modal ──────────────────────── -->
+<app-modal
+  [visible]="showAiPicker"
+  [title]="'ai.selectTitle' | t"
+  (closed)="closeAiPicker()">
+  <div class="ai-picker">
+    <p class="ai-picker-sub">{{ 'ai.selectSub' | t }}</p>
+    <div class="ai-level-list">
+      <button
+        *ngFor="let lvl of aiLevels"
+        type="button"
+        class="ai-level-card"
+        [ngClass]="'level--' + lvl.id"
+        (click)="startAI(lvl.id)">
+        <span class="lvl-icon">{{ lvl.icon }}</span>
+        <span class="lvl-text">
+          <span class="lvl-name">{{ lvl.labelKey | t }}</span>
+          <span class="lvl-hint">{{ lvl.hintKey | t }}</span>
+        </span>
+        <span class="lvl-arrow">›</span>
+      </button>
+    </div>
+  </div>
+</app-modal>

@@ -6,12 +6,14 @@ import { GameStore } from '../../store/game.store';
 import { SocketService } from '../../services/socket.service';
 import { TranslationService } from '../../services/translation.service';
 import { ButtonComponent } from '../../shared/components/button/button.component';
+import { ModalComponent } from '../../shared/components/modal/modal.component';
 import { TranslatePipe } from '../../shared/pipes/translate.pipe';
+import { AiDifficulty } from '../../models/game.models';
 
 @Component({
   selector: 'app-menu',
   standalone: true,
-  imports: [CommonModule, ButtonComponent, TranslatePipe],
+  imports: [CommonModule, ButtonComponent, ModalComponent, TranslatePipe],
   templateUrl: './menu.component.html',
   styleUrls: ['./menu.component.scss'],
 })
@@ -23,6 +25,13 @@ export class MenuComponent implements OnInit, OnDestroy {
   private i18n   = inject(TranslationService);
 
   readonly connected = this.store.connected;
+  showAiPicker = false;
+
+  readonly aiLevels: { id: AiDifficulty; icon: string; labelKey: string; hintKey: string }[] = [
+    { id: 'easy',   icon: '🌱', labelKey: 'ai.easy',   hintKey: 'ai.easyHint' },
+    { id: 'medium', icon: '⚡', labelKey: 'ai.medium', hintKey: 'ai.mediumHint' },
+    { id: 'hard',   icon: '🔥', labelKey: 'ai.hard',   hintKey: 'ai.hardHint' },
+  ];
 
   typeText = '';
   private readonly phraseKeys = ['menu.phrase1', 'menu.phrase2', 'menu.phrase3', 'menu.phrase4'];
@@ -77,9 +86,18 @@ export class MenuComponent implements OnInit, OnDestroy {
     this.timer = setTimeout(() => this.tick(), this.del ? 35 : 75);
   }
 
-  startAI(): void {
+  openAiPicker(): void {
+    this.showAiPicker = true;
+  }
+
+  closeAiPicker(): void {
+    this.showAiPicker = false;
+  }
+
+  startAI(difficulty: AiDifficulty = 'medium'): void {
+    this.showAiPicker = false;
     const nick = this.game.loadNickname() || this.i18n.t('common.you');
-    this.game.startGame('ai', nick, this.i18n.t('common.ai'), 'X');
+    this.game.startGame('ai', nick, this.i18n.t('common.ai'), 'X', difficulty);
   }
 
   goFriend(): void {

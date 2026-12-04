@@ -143,7 +143,7 @@ export class BoardComponent implements OnInit, OnDestroy {
     const aiMark: 'X' | 'O' = s.myMark === 'X' ? 'O' : 'X';
     if (!s.gameActive || s.expanding || s.mode !== 'ai' || s.currentTurn !== aiMark) return;
     const board = this.store.boardFlat();
-    const idx   = this.game.getBestMove([...board], s.gridSize, aiMark);
+    const idx   = this.game.getBestMove([...board], s.gridSize, aiMark, s.aiDifficulty);
     if (idx === -1) return;
     this.sound.playPlace(aiMark);
     const result = this.game.placeMarkLocal(idx, () => {
