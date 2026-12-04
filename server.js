@@ -4,6 +4,7 @@
    ═══════════════════════════════════════════════════════════ */
 'use strict';
 const http = require('http');
+const https = require('https');
 const path = require('path');
 const fs   = require('fs');
 const { Server } = require('socket.io');
@@ -159,10 +160,40 @@ const MIME = {'.html':'text/html','.css':'text/css','.js':'text/javascript',
               '.ico':'image/x-icon','.png':'image/png','.svg':'image/svg+xml','.woff2':'font/woff2'};
 
 const httpServer = http.createServer((req, res) => {
-  let urlPath = req.url.split('?')[0];
+  const parsedUrl = new URL(req.url, `http://${req.headers.host || 'localhost'}`);
+  let urlPath = parsedUrl.pathname;
   if (urlPath === '/health') {
     res.writeHead(200, {'Content-Type':'application/json'});
     res.end(JSON.stringify({ok:true}));
+    return;
+  }
+  if (urlPath === '/tts') {
+    const q = (parsedUrl.searchParams.get('q') || '').trim().slice(0, 120);
+    const tl = parsedUrl.searchParams.get('lang') === 'km' ? 'km' : 'en';
+    if (!q) { res.writeHead(400); res.end('Missing text'); return; }
+    const ttsUrl = `https://translate.google.com/translate_tts?ie=UTF-8&client=tw-ob&tl=${tl}&q=${encodeURIComponent(q)}`;
+    https.get(ttsUrl, {
+      headers: {
+        'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36',
+        'Referer': 'https://translate.google.com/',
+      }
+    }, (ttsRes) => {
+      if (ttsRes.statusCode !== 200) {
+        res.writeHead(502, {'Access-Control-Allow-Origin':'*'});
+        res.end('TTS unavailable');
+        ttsRes.resume();
+        return;
+      }
+      res.writeHead(200, {
+        'Content-Type': 'audio/mpeg',
+        'Access-Control-Allow-Origin': '*',
+        'Cache-Control': 'public, max-age=86400',
+      });
+      ttsRes.pipe(res);
+    }).on('error', () => {
+      res.writeHead(502, {'Access-Control-Allow-Origin':'*'});
+      res.end('TTS error');
+    });
     return;
   }
   if (urlPath === '/') urlPath = '/index.html';

@@ -1,4 +1,5 @@
 import { Injectable } from '@angular/core';
+import { environment } from '../../environments/environment';
 
 @Injectable({ providedIn: 'root' })
 export class SoundService {
@@ -6,6 +7,7 @@ export class SoundService {
   private _enabled = true;
   private voices: SpeechSynthesisVoice[] = [];
   private activeUtterance: SpeechSynthesisUtterance | null = null;
+  private activeAudio: HTMLAudioElement | null = null;
   private speakTimer: ReturnType<typeof setTimeout> | null = null;
 
   constructor() {
@@ -27,9 +29,27 @@ export class SoundService {
   get enabled(): boolean { return this._enabled; }
   toggle(): void {
     this._enabled = !this._enabled;
-    if (!this._enabled && typeof window !== 'undefined' && 'speechSynthesis' in window) {
+    if (!this._enabled) {
+      this.stopSpeech();
+    }
+  }
+
+  private stopSpeech(): void {
+    if (this.speakTimer) {
+      clearTimeout(this.speakTimer);
+      this.speakTimer = null;
+    }
+    if (this.activeAudio) {
+      try {
+        this.activeAudio.pause();
+        this.activeAudio.src = '';
+      } catch {}
+      this.activeAudio = null;
+    }
+    if (typeof window !== 'undefined' && 'speechSynthesis' in window) {
       try { window.speechSynthesis.cancel(); } catch {}
     }
+    this.activeUtterance = null;
   }
 
   playChatPop(): void {
@@ -56,54 +76,79 @@ export class SoundService {
     if (!this._enabled) return;
     this.playChatPop();
 
-    if (typeof window === 'undefined' || !('speechSynthesis' in window)) return;
+    if (typeof window === 'undefined') return;
     const clean = text.trim();
     if (!clean) return;
 
+    const hasKhmer = /[\u1780-\u17FF]/.test(clean);
+    const wantKm = hasKhmer || lang === 'km';
+    const prefix = wantKm ? 'km' : 'en';
+
+    const synth = 'speechSynthesis' in window ? window.speechSynthesis : null;
+    if (synth && this.voices.length === 0) {
+      this.voices = synth.getVoices();
+    }
+
+    // Prefer a native/natural voice matching the language
+    const matched =
+      this.voices.find(v => v.lang.toLowerCase().startsWith(prefix) && /natural|google|online/i.test(v.name)) ||
+      this.voices.find(v => v.lang.toLowerCase().startsWith(prefix));
+
+    // If Khmer (or no native voice installed on OS/browser), use server /tts audio stream
+    if (!matched) {
+      this.speakViaServerTts(clean, wantKm ? 'km' : 'en');
+      return;
+    }
+
+    if (!synth) return;
+
     try {
-      const synth = window.speechSynthesis;
-      if (this.voices.length === 0) {
-        this.voices = synth.getVoices();
-      }
-
-      const hasKhmer = /[\u1780-\u17FF]/.test(clean);
-      const wantKm = hasKhmer || lang === 'km';
-      const prefix = wantKm ? 'km' : 'en';
-
-      // Prefer a natural/Google/Microsoft voice matching the language
-      const matched =
-        this.voices.find(v => v.lang.toLowerCase().startsWith(prefix) && /natural|google|online/i.test(v.name)) ||
-        this.voices.find(v => v.lang.toLowerCase().startsWith(prefix)) ||
-        (!wantKm ? this.voices.find(v => v.default) : undefined);
+      this.stopSpeech();
 
       const utter = new SpeechSynthesisUtterance(clean);
-      utter.lang = matched?.lang || (wantKm ? 'km-KH' : 'en-US');
-      if (matched) utter.voice = matched;
+      utter.lang = matched.lang;
+      utter.voice = matched;
       utter.rate = 1.0;
       utter.pitch = 1.0;
       utter.volume = 1.0;
       utter.onend = () => { if (this.activeUtterance === utter) this.activeUtterance = null; };
-      utter.onerror = () => { if (this.activeUtterance === utter) this.activeUtterance = null; };
+      utter.onerror = () => {
+        if (this.activeUtterance === utter) this.activeUtterance = null;
+        this.speakViaServerTts(clean, wantKm ? 'km' : 'en');
+      };
 
-      // Keep reference to prevent Chromium GC from killing speech mid-utterance
       this.activeUtterance = utter;
 
-      if (this.speakTimer) clearTimeout(this.speakTimer);
       const needsCancel = synth.speaking || synth.pending;
       if (needsCancel) {
         synth.cancel();
       }
-      // Small delay after cancel prevents Chromium/Windows from silently dropping the utterance
       this.speakTimer = setTimeout(() => {
         try {
           synth.resume();
           synth.speak(utter);
         } catch {
-          // ignore
+          this.speakViaServerTts(clean, wantKm ? 'km' : 'en');
         }
       }, needsCancel ? 60 : 10);
     } catch {
-      // ignore unsupported TTS environments
+      this.speakViaServerTts(clean, wantKm ? 'km' : 'en');
+    }
+  }
+
+  private speakViaServerTts(text: string, lang: 'en' | 'km'): void {
+    try {
+      this.stopSpeech();
+      const base = environment.socketUrl.replace(/\/$/, '');
+      const url = `${base}/tts?lang=${lang}&q=${encodeURIComponent(text)}`;
+      const audio = new Audio(url);
+      audio.volume = 1.0;
+      this.activeAudio = audio;
+      audio.onended = () => { if (this.activeAudio === audio) this.activeAudio = null; };
+      audio.onerror = () => { if (this.activeAudio === audio) this.activeAudio = null; };
+      audio.play().catch(() => {});
+    } catch {
+      // ignore playback restrictions
     }
   }
 
