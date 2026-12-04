@@ -1,11 +1,13 @@
 import { Component, inject } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { GameStore } from '../../../../store/game.store';
+import { TranslationService } from '../../../../services/translation.service';
+import { TranslatePipe } from '../../../../shared/pipes/translate.pipe';
 
 @Component({
   selector: 'app-turn-indicator',
   standalone: true,
-  imports: [CommonModule],
+  imports: [CommonModule, TranslatePipe],
   template: `
     <div class="turn-bar"
          [class.x-turn]="store.currentTurn() === 'X'"
@@ -17,7 +19,7 @@ import { GameStore } from '../../../../store/game.store';
       </span>
       <span class="turn-label">{{ turnLabel() }}</span>
       <span *ngIf="store.mode() === 'mp'" class="my-mark-badge">
-        You:&nbsp;
+        {{ 'game.youLabel' | t }}&nbsp;
         <b [class.x-color]="store.myMark() === 'X'"
            [class.o-color]="store.myMark() === 'O'">
           {{ store.myMark() }}
@@ -28,12 +30,17 @@ import { GameStore } from '../../../../store/game.store';
 })
 export class TurnIndicatorComponent {
   readonly store = inject(GameStore);
+  private readonly i18n = inject(TranslationService);
 
   turnLabel(): string {
     const s = this.store.state();
     if (s.mode === 'mp') {
-      return s.myMark === s.currentTurn ? 'Your Turn' : `${this.store.turnPlayerName()}'s Turn`;
+      return s.myMark === s.currentTurn
+        ? this.i18n.t('game.yourTurn')
+        : this.i18n.t('game.opponentTurn', { name: this.store.turnPlayerName() });
     }
-    return s.currentTurn === 'X' ? 'Your Turn' : 'AI Thinking…';
+    return s.currentTurn === 'X'
+      ? this.i18n.t('game.yourTurn')
+      : this.i18n.t('game.aiThinking');
   }
 }

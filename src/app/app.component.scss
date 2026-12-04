@@ -1,22 +1,47 @@
 /* ── App shell ─────────────────────────────────────────── */
 .app-shell {
   position: fixed; inset: 0;
-  background: var(--bg);
+  background: radial-gradient(circle at 50% 0%, #0d1930 0%, var(--bg) 68%);
   overflow: hidden;
+}
+
+/* Ambient neon nebula orbs */
+.bg-orb {
+  position: absolute;
+  border-radius: 50%;
+  filter: blur(95px);
+  pointer-events: none;
+  opacity: 0.24;
+  animation: float-orb 14s ease-in-out infinite;
+}
+.orb-x {
+  width: min(460px, 75vw);
+  height: min(460px, 75vw);
+  top: -140px;
+  left: -120px;
+  background: radial-gradient(circle, rgba(0, 220, 255, 0.55) 0%, transparent 70%);
+}
+.orb-o {
+  width: min(460px, 75vw);
+  height: min(460px, 75vw);
+  bottom: -150px;
+  right: -120px;
+  background: radial-gradient(circle, rgba(255, 77, 166, 0.5) 0%, transparent 70%);
+  animation-delay: -7s;
 }
 
 /* Starfield */
 .bg-stars {
   position: absolute; inset: 0; pointer-events: none;
   background-image:
-    radial-gradient(1px 1px at 12% 18%, rgba(0,220,255,.6)  0%, transparent 100%),
-    radial-gradient(1px 1px at 72%  8%, rgba(255,77,166,.5)  0%, transparent 100%),
-    radial-gradient(1px 1px at 33% 88%, rgba(0,220,255,.4)   0%, transparent 100%),
-    radial-gradient(2px 2px at 55% 48%, rgba(255,255,255,.14) 0%, transparent 100%),
-    radial-gradient(1px 1px at 90% 55%, rgba(255,77,166,.35) 0%, transparent 100%),
-    radial-gradient(1px 1px at  8% 65%, rgba(0,220,255,.3)   0%, transparent 100%),
-    radial-gradient(1px 1px at 42% 30%, rgba(255,209,102,.25) 0%, transparent 100%),
-    radial-gradient(2px 2px at 80% 80%, rgba(255,255,255,.1)  0%, transparent 100%);
+    radial-gradient(1px 1px at 12% 18%, rgba(0,220,255,.65)  0%, transparent 100%),
+    radial-gradient(1px 1px at 72%  8%, rgba(255,77,166,.55) 0%, transparent 100%),
+    radial-gradient(1px 1px at 33% 88%, rgba(0,220,255,.45)  0%, transparent 100%),
+    radial-gradient(2px 2px at 55% 48%, rgba(255,255,255,.16) 0%, transparent 100%),
+    radial-gradient(1px 1px at 90% 55%, rgba(255,77,166,.38) 0%, transparent 100%),
+    radial-gradient(1px 1px at  8% 65%, rgba(0,220,255,.35)  0%, transparent 100%),
+    radial-gradient(1px 1px at 42% 30%, rgba(255,209,102,.3) 0%, transparent 100%),
+    radial-gradient(2px 2px at 80% 80%, rgba(255,255,255,.12) 0%, transparent 100%);
 }
 
 /* CRT scanline texture */
@@ -25,8 +50,16 @@
   background: repeating-linear-gradient(
     to bottom,
     transparent 0px, transparent 3px,
-    rgba(0,0,0,.055) 3px, rgba(0,0,0,.055) 4px
+    rgba(0,0,0,.045) 3px, rgba(0,0,0,.045) 4px
   );
+}
+
+/* Floating language bar */
+.global-lang-bar {
+  position: fixed;
+  top: calc(0.85rem + env(safe-area-inset-top));
+  right: calc(0.95rem + env(safe-area-inset-right));
+  z-index: 40;
 }
 
 /* Screen host: fills shell, stacks above decoration */

@@ -1,27 +1,34 @@
-import { Component, inject } from '@angular/core';
+import { Component, OnDestroy, inject } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { Router } from '@angular/router';
 import { GameStore } from '../../store/game.store';
 import { SocketService } from '../../services/socket.service';
 import { ToastService } from '../../services/toast.service';
-import { BadgeComponent } from '../../shared/components/badge/badge.component';
+import { TranslationService } from '../../services/translation.service';
+import { TranslatePipe } from '../../shared/pipes/translate.pipe';
 
 @Component({
   selector: 'app-waiting',
   standalone: true,
-  imports: [CommonModule, BadgeComponent],
+  imports: [CommonModule, TranslatePipe],
   templateUrl: './waiting.component.html',
   styleUrls: ['./waiting.component.scss'],
 })
-export class WaitingComponent {
-  private store = inject(GameStore);
+export class WaitingComponent implements OnDestroy {
+  private store  = inject(GameStore);
   private socket = inject(SocketService);
-  private toast = inject(ToastService);
+  private toast  = inject(ToastService);
   private router = inject(Router);
+  private i18n   = inject(TranslationService);
 
-  readonly room = this.store.room;
+  readonly room      = this.store.room;
   readonly connected = this.store.connected;
   copied = false;
+  private copyTimer: ReturnType<typeof setTimeout> | null = null;
+
+  ngOnDestroy(): void {
+    if (this.copyTimer) clearTimeout(this.copyTimer);
+  }
 
   copy(): void {
     const code = this.store.room().code;
@@ -29,8 +36,9 @@ export class WaitingComponent {
 
     const onCopied = () => {
       this.copied = true;
-      this.toast.show('Code copied!', 'success');
-      setTimeout(() => this.copied = false, 1600);
+      this.toast.show(this.i18n.t('waiting.copyToast'), 'success');
+      if (this.copyTimer) clearTimeout(this.copyTimer);
+      this.copyTimer = setTimeout(() => this.copied = false, 1600);
     };
 
     if (navigator.clipboard) {
@@ -56,7 +64,7 @@ export class WaitingComponent {
       document.execCommand('copy');
       onCopied();
     } catch {
-      this.toast.show(`Room code: ${code}`, 'info', 5000);
+      this.toast.show(this.i18n.t('waiting.copyFallback', { code }), 'info', 5000);
     } finally {
       document.body.removeChild(input);
     }

@@ -1,15 +1,15 @@
 <div class="panel waiting-panel">
-  <button class="btn-back" (click)="leave()">‹ LEAVE</button>
-  <h2 class="panel-title">WAITING FOR OPPONENT</h2>
-  <p class="panel-sub">Share this room code with your friend</p>
+  <button class="btn-back" type="button" (click)="leave()">‹ {{ 'common.leave' | t }}</button>
+  <h2 class="panel-title">{{ 'waiting.title' | t }}</h2>
+  <p class="panel-sub">{{ 'waiting.sub' | t }}</p>
 
   <div class="room-code-wrap">
-    <p class="rc-label">ROOM CODE</p>
-    <button class="rc-value" type="button" (click)="copy()" title="Copy room code">
+    <p class="rc-label">{{ 'waiting.roomCode' | t }}</p>
+    <button class="rc-value" type="button" (click)="copy()" [title]="'waiting.copyCode' | t">
       {{ room().code }}
     </button>
-    <button class="btn-copy" type="button" (click)="copy()">
-      {{ copied ? 'COPIED' : 'COPY CODE' }}
+    <button class="btn-copy" type="button" [class.copied]="copied" (click)="copy()">
+      {{ (copied ? 'waiting.copied' : 'waiting.copyCode') | t }}
     </button>
   </div>
 
@@ -18,10 +18,10 @@
     <span></span>
     <span></span>
   </div>
-  <p class="wait-text">Waiting for another player to join</p>
+  <p class="wait-text">{{ 'waiting.waitingText' | t }}</p>
 
   <div class="conn-status" [class.online]="connected()">
     <span class="conn-dot"></span>
-    <span>{{ connected() ? 'Server connected' : 'Server offline - run node server.js' }}</span>
+    <span>{{ (connected() ? 'common.serverConnected' : 'common.serverOffline') | t }}</span>
   </div>
 </div>

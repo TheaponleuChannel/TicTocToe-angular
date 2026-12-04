@@ -64,6 +64,12 @@
   box-shadow: var(--glow-btn);
   transform: translateY(-1px);
 }
+.btn-copy.copied {
+  border-color: var(--success);
+  color: var(--success);
+  background: rgba(57, 255, 20, .12);
+  box-shadow: 0 0 18px rgba(57, 255, 20, .25);
+}
 
 .wait-loader {
   display: flex;

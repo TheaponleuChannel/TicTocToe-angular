@@ -1,17 +1,32 @@
-.turn-bar { display:flex;align-items:center;gap:.7rem;background:rgba(255,255,255,.03);
-  border:1px solid var(--border);border-radius:40px;padding:.5rem 1.3rem;
-  transition:border-color .3s;width:fit-content;max-width:100%;min-width:0; }
-.turn-bar.x-turn { border-color:rgba(0,220,255,.45); }
-.turn-bar.o-turn { border-color:rgba(255,77,166,.45); }
-.turn-mark  { font-family:'Orbitron',sans-serif;font-size:1.05rem;font-weight:900; }
-.turn-label { font-family:'Orbitron',sans-serif;font-size:.67rem;letter-spacing:.14em;color:var(--text);
-  min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap; }
-.my-mark-badge { font-family:'Orbitron',sans-serif;font-size:.6rem;letter-spacing:.12em;
-  color:var(--dim);padding-left:.7rem;border-left:1px solid var(--border);white-space:nowrap; }
+.turn-bar {
+  display: flex; align-items: center; gap: .68rem;
+  background: rgba(13, 21, 38, .72);
+  border: 1px solid var(--border); border-radius: 40px; padding: .48rem 1.25rem;
+  transition: border-color .3s, box-shadow .3s;
+  width: fit-content; max-width: 100%; min-width: 0;
+  backdrop-filter: blur(10px);
+}
+.turn-bar.x-turn {
+  border-color: rgba(0, 220, 255, .5);
+  box-shadow: 0 0 18px rgba(0, 220, 255, .14);
+}
+.turn-bar.o-turn {
+  border-color: rgba(255, 77, 166, .5);
+  box-shadow: 0 0 18px rgba(255, 77, 166, .14);
+}
+.turn-mark  { font-family: 'Orbitron', sans-serif; font-size: 1.05rem; font-weight: 900; }
+.turn-label {
+  font-family: var(--font-display); font-size: .7rem; letter-spacing: .12em; color: var(--text);
+  min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+}
+.my-mark-badge {
+  font-family: var(--font-display); font-size: .62rem; letter-spacing: .1em;
+  color: var(--dim); padding-left: .68rem; border-left: 1px solid var(--border); white-space: nowrap;
+}
 
 @media (max-width: 420px), (max-height: 640px) {
-  .turn-bar { gap:.42rem;padding:.38rem .75rem; }
-  .turn-mark { font-size:.9rem; }
-  .turn-label { font-size:.55rem;letter-spacing:.08em; }
-  .my-mark-badge { font-size:.52rem;letter-spacing:.08em;padding-left:.45rem; }
+  .turn-bar { gap: .42rem; padding: .36rem .75rem; }
+  .turn-mark { font-size: .9rem; }
+  .turn-label { font-size: .58rem; letter-spacing: .06em; }
+  .my-mark-badge { font-size: .54rem; letter-spacing: .06em; padding-left: .45rem; }
 }

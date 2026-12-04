@@ -1,15 +1,17 @@
-import { Component, OnInit, OnDestroy, inject } from '@angular/core';
+import { Component, OnInit, OnDestroy, inject, effect } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { Router } from '@angular/router';
 import { GameService } from '../../services/game.service';
 import { GameStore } from '../../store/game.store';
 import { SocketService } from '../../services/socket.service';
+import { TranslationService } from '../../services/translation.service';
 import { ButtonComponent } from '../../shared/components/button/button.component';
+import { TranslatePipe } from '../../shared/pipes/translate.pipe';
 
 @Component({
   selector: 'app-menu',
   standalone: true,
-  imports: [CommonModule, ButtonComponent],
+  imports: [CommonModule, ButtonComponent, TranslatePipe],
   templateUrl: './menu.component.html',
   styleUrls: ['./menu.component.scss'],
 })
@@ -18,36 +20,79 @@ export class MenuComponent implements OnInit, OnDestroy {
   private store  = inject(GameStore);
   private socket = inject(SocketService);
   private router = inject(Router);
+  private i18n   = inject(TranslationService);
+
+  readonly connected = this.store.connected;
 
   typeText = '';
-  private phrases = ['NEON GRID EDITION','5 IN A ROW TO WIN','OUTSMART THE MACHINE','CLAIM THE GRID'];
-  private pi = 0; private ci = 0; private del = false; private timer: any;
+  private readonly phraseKeys = ['menu.phrase1', 'menu.phrase2', 'menu.phrase3', 'menu.phrase4'];
+  private pi = 0;
+  private ci = 0;
+  private del = false;
+  private timer: ReturnType<typeof setTimeout> | null = null;
 
-  ngOnInit(): void { this.socket.connect(); this.tick(); }
-  ngOnDestroy(): void { clearTimeout(this.timer); }
+  constructor() {
+    // Restart typewriter cleanly when user switches language
+    effect(() => {
+      this.i18n.lang();
+      this.resetTypewriter();
+    });
+  }
+
+  ngOnInit(): void {
+    this.socket.connect().catch(() => {});
+  }
+
+  ngOnDestroy(): void {
+    if (this.timer) clearTimeout(this.timer);
+  }
+
+  private resetTypewriter(): void {
+    if (this.timer) clearTimeout(this.timer);
+    this.pi = 0;
+    this.ci = 0;
+    this.del = false;
+    this.typeText = '';
+    this.tick();
+  }
 
   private tick(): void {
-    const phrase = this.phrases[this.pi];
+    const phrase = this.i18n.t(this.phraseKeys[this.pi]);
+    const chars = Array.from(phrase);
     if (!this.del) {
-      this.typeText = phrase.slice(0, ++this.ci);
-      if (this.ci === phrase.length) { this.timer = setTimeout(()=>{this.del=true;this.tick();},2200); return; }
+      this.ci = Math.min(chars.length, this.ci + 1);
+      this.typeText = chars.slice(0, this.ci).join('');
+      if (this.ci >= chars.length) {
+        this.timer = setTimeout(() => { this.del = true; this.tick(); }, 2200);
+        return;
+      }
     } else {
-      this.typeText = phrase.slice(0, --this.ci);
-      if (this.ci===0) { this.del=false; this.pi=(this.pi+1)%this.phrases.length; }
+      this.ci = Math.max(0, this.ci - 1);
+      this.typeText = chars.slice(0, this.ci).join('');
+      if (this.ci === 0) {
+        this.del = false;
+        this.pi = (this.pi + 1) % this.phraseKeys.length;
+      }
     }
-    this.timer = setTimeout(()=>this.tick(), this.del?40:85);
+    this.timer = setTimeout(() => this.tick(), this.del ? 35 : 75);
   }
 
   startAI(): void {
-    const nick = this.game.loadNickname() || 'YOU';
-    this.game.startGame('ai', nick, 'AI', 'X');
+    const nick = this.game.loadNickname() || this.i18n.t('common.you');
+    this.game.startGame('ai', nick, this.i18n.t('common.ai'), 'X');
   }
 
   goFriend(): void {
-    const saved = this.game.loadNickname();
-    if (saved) { this.store.patch({ nickname: saved }); this.router.navigate(['/lobby']); }
-    else this.router.navigate(['/auth']);
+    const saved = this.game.loadNickname().trim();
+    if (saved.length >= 2) {
+      this.store.patch({ nickname: saved });
+      this.router.navigate(['/lobby']);
+    } else {
+      this.router.navigate(['/auth']);
+    }
   }
 
-  openGuide(): void { this.router.navigate(['/guide']); }
+  openGuide(): void {
+    this.router.navigate(['/guide']);
+  }
 }

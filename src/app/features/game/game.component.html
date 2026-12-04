@@ -5,21 +5,22 @@
 
   <!-- ── Top bar ───────────────────────────────────────── -->
   <div class="game-topbar">
-    <button class="btn-back" (click)="goMenu()">‹ MENU</button>
+    <button class="btn-back" type="button" (click)="goMenu()">‹ {{ 'common.menu' | t }}</button>
 
     <app-badge [color]="mode() === 'mp' ? 'o' : 'x'">
-      {{ mode() === 'mp' ? 'ONLINE' : 'VS AI' }}
+      {{ (mode() === 'mp' ? 'game.modeOnline' : 'game.modeAi') | t }}
     </app-badge>
 
     <div class="topbar-right">
+      <app-lang-toggle [compact]="true"></app-lang-toggle>
       <!-- Sound toggle -->
-      <button class="btn-icon-only" (click)="toggleSound()" title="Sound">
+      <button class="btn-icon-only" type="button" (click)="toggleSound()" [title]="'game.soundTitle' | t">
         {{ soundOn ? '🔊' : '🔇' }}
       </button>
       <!-- How to play -->
-      <button class="btn-icon-only" (click)="openGuide()" title="How to play">?</button>
+      <button class="btn-icon-only" type="button" (click)="openGuide()" [title]="'game.guideTitle' | t">?</button>
       <!-- Restart (AI only) -->
-      <button *ngIf="mode() === 'ai'" class="btn-icon-only" (click)="restart()" title="Restart">↺</button>
+      <button *ngIf="mode() === 'ai'" class="btn-icon-only" type="button" (click)="restart()" [title]="'game.restartTitle' | t">↺</button>
     </div>
   </div>
 
@@ -30,30 +31,30 @@
     <!-- Multiplayer: server connection pill -->
     <div *ngIf="mode() === 'mp'" class="conn-pill" [class.online]="connected()">
       <span class="conn-dot"></span>
-      {{ connected() ? 'Online' : 'Disconnected' }}
+      {{ (connected() ? 'common.online' : 'common.disconnected') | t }}
     </div>
   </div>
 
   <!-- ── Scoreboard ────────────────────────────────────── -->
-  <div style="position: relative; width: 100%; display: flex; justify-content: center;">
+  <div class="scoreboard-host">
     <app-scoreboard></app-scoreboard>
-    <!-- My Message Display -->
-    <div class="my-message-bubble" *ngIf="myLastMessage()">
+    <!-- My Message Display (anchored to my player side: X left, O right) -->
+    <div class="my-message-bubble"
+         *ngIf="myLastMessage()"
+         [class.is-o]="myMark() === 'O'">
       {{ myLastMessage() }}
     </div>
   </div>
 
-  <!-- ── Chat ──────────────────────────────────────────── -->
+  <!-- ── Quick Chat (Multiplayer) ─────────────────────── -->
   <aside class="quick-rail" *ngIf="mode() === 'mp'" (click)="$event.stopPropagation()">
-    <button class="quick-button" type="button" (click)="toggleQuickPanel('sticker')" title="Send sticker">
-      <span class="sticker-icon">
-        ☺
-      </span>
+    <button class="quick-button" [class.active]="activeQuickPanel === 'sticker'" type="button"
+            (click)="toggleQuickPanel('sticker')" [title]="'game.sendSticker' | t">
+      <span class="quick-emoji">😀</span>
     </button>
-    <button class="quick-button" type="button" (click)="toggleQuickPanel('message')" title="Send message">
-      <span class="sticker-icon">
-        💬
-      </span>
+    <button class="quick-button" [class.active]="activeQuickPanel === 'message'" type="button"
+            (click)="toggleQuickPanel('message')" [title]="'game.sendMessage' | t">
+      <span class="quick-emoji">💬</span>
     </button>
 
     <div class="quick-popover" *ngIf="activeQuickPanel === 'sticker'">
@@ -68,11 +69,11 @@
 
     <div class="quick-popover message-popover" *ngIf="activeQuickPanel === 'message'">
       <button
-        *ngFor="let message of quickMessages"
+        *ngFor="let key of quickMessageKeys"
         class="message-option"
         type="button"
-        (click)="sendPresetMessage(message)">
-        {{ message }}
+        (click)="sendPresetMessage(key)">
+        {{ key | t }}
       </button>
 
       <form class="custom-message" (ngSubmit)="sendCustomMessage()">
@@ -80,9 +81,9 @@
           name="customMessage"
           [(ngModel)]="customMessage"
           maxlength="80"
-          placeholder="Type message"
+          [placeholder]="'game.typeMessage' | t"
           autocomplete="off" />
-        <button type="submit">SEND</button>
+        <button type="submit">{{ 'common.send' | t }}</button>
       </form>
     </div>
   </aside>

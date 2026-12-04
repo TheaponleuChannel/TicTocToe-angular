@@ -13,6 +13,5 @@ export const gameActiveGuard: CanActivateFn = () => {
 
   if (store.mode() !== null) return true;
 
-  router.navigate(['/menu']);
-  return false;
+  return router.createUrlTree(['/menu']);
 };

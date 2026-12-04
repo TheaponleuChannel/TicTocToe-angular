@@ -12,6 +12,5 @@ export const roomGuard: CanActivateFn = () => {
 
   if (store.room().code) return true;
 
-  router.navigate(['/lobby']);
-  return false;
+  return router.createUrlTree(['/lobby']);
 };

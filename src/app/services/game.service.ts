@@ -13,6 +13,7 @@ import { environment } from '../../environments/environment';
 const GRID_START  = environment.gridStart;
 const WIN_LENGTH  = environment.winLength;
 const GRID_EXPAND = 2;
+const MAX_GRID    = 48;
 
 @Injectable({ providedIn: 'root' })
 export class GameService {
@@ -29,7 +30,7 @@ export class GameService {
   }
 
   /* ── Win detection ──────────────────────────────────────── */
-  checkResult(board: Mark[], size: number): MoveResult {
+  checkResult(board: Mark[], size: number, allowDraw = false): MoveResult {
     const DIRS: [number, number][] = [[0,1],[1,0],[1,1],[1,-1]];
     for (let idx = 0; idx < board.length; idx++) {
       const mark = board[idx];
@@ -47,45 +48,50 @@ export class GameService {
         if (combo.length === WIN_LENGTH) return { winner: mark as 'X'|'O', combo };
       }
     }
-    if (board.every(c => c !== null)) return { winner: 'draw', combo: null };
+    if (allowDraw && board.every(c => c !== null)) return { winner: 'draw', combo: null };
     return { winner: null, combo: null };
   }
 
   /* ── Place mark (AI / local mode) ──────────────────────── */
-  placeMarkLocal(index: number): MoveResult | null {
+  placeMarkLocal(index: number, onExpanded?: () => void): MoveResult | null {
     const s = this.store.state();
-    if (!s.gameActive || s.expanding || s.cells[index].mark) return null;
+    if (!s.gameActive || s.expanding || s.cells[index]?.mark) return null;
 
     const newCells = [...s.cells];
     newCells[index] = { ...newCells[index], mark: s.currentTurn, isNew: true };
 
+    const expectedGridSize = s.gridSize;
     // Clear animation flag after animation duration
     setTimeout(() => {
+      const curr = this.store.state();
+      if (curr.gridSize !== expectedGridSize || !curr.cells[index]?.isNew) return;
       this.store.patch({
-        cells: this.store.state().cells.map((c, i) =>
+        cells: curr.cells.map((c, i) =>
           i === index ? { ...c, isNew: false } : c
         ),
       });
     }, 350);
 
     const board  = newCells.map(c => c.mark);
-    const result = this.checkResult(board, s.gridSize);
+    const result = this.checkResult(board, s.gridSize, s.gridSize >= MAX_GRID);
 
     if (result.winner) {
       this._applyResult(newCells, result);
       return result;
     }
 
+    const nextTurn: 'X' | 'O' = s.currentTurn === 'X' ? 'O' : 'X';
+
     // Board full → expand grid
-    if (board.every(m => m !== null)) {
+    if (board.every(m => m !== null) && s.gridSize < MAX_GRID) {
       this.store.patch({ cells: newCells, lastMoveIndex: index });
-      setTimeout(() => this._expandGrid(), 500);
+      setTimeout(() => this._expandGrid(nextTurn, onExpanded), 500);
       return { winner: null, combo: null };
     }
 
     this.store.patch({
       cells:       newCells,
-      currentTurn: s.currentTurn === 'X' ? 'O' : 'X',
+      currentTurn: nextTurn,
       lastMoveIndex: index,
     });
     return null;
@@ -100,8 +106,21 @@ export class GameService {
     const newCells = s.cells.map((cell, i) => ({
       ...cell,
       mark:  board[i] ?? cell.mark,
-      isNew: board[i] !== null && board[i] !== cell.mark,
+      isNew: i === changedIndex && board[i] !== null,
     }));
+
+    if (changedIndex >= 0) {
+      const expectedGridSize = s.gridSize;
+      setTimeout(() => {
+        const curr = this.store.state();
+        if (curr.gridSize !== expectedGridSize || !curr.cells[changedIndex]?.isNew) return;
+        this.store.patch({
+          cells: curr.cells.map((c, i) =>
+            i === changedIndex ? { ...c, isNew: false } : c
+          ),
+        });
+      }, 350);
+    }
 
     if (result?.winner) {
       this._applyResult(newCells, result);
@@ -116,8 +135,9 @@ export class GameService {
   }
 
   /* ── Grid expansion ─────────────────────────────────────── */
-  private _expandGrid(): void {
+  private _expandGrid(nextTurn: 'X' | 'O', onExpanded?: () => void): void {
     const s       = this.store.state();
+    if (!s.gameActive) return;
     const oldSize = s.gridSize;
     const newSize = oldSize * GRID_EXPAND;
     const offset  = Math.floor((newSize - oldSize) / 2);
@@ -125,15 +145,25 @@ export class GameService {
     this.store.patch({ expanding: true });
 
     setTimeout(() => {
+      const latest = this.store.state();
+      if (!latest.expanding) return;
       const newCells = this.store.buildCells(newSize);
-      s.cells.forEach((cell, idx) => {
+      latest.cells.forEach((cell, idx) => {
         if (cell.mark) {
           const r  = Math.floor(idx / oldSize), c = idx % oldSize;
           const ni = (r + offset) * newSize + (c + offset);
-          newCells[ni] = { ...cell, isNew: false };
+          newCells[ni] = { ...cell, index: ni, isNew: false };
         }
       });
-      this.store.patch({ gridSize: newSize, cells: newCells, expanding: false, gameActive: true, lastMoveIndex: null });
+      this.store.patch({
+        gridSize: newSize,
+        cells: newCells,
+        currentTurn: nextTurn,
+        expanding: false,
+        gameActive: true,
+        lastMoveIndex: null,
+      });
+      onExpanded?.();
     }, 700);
   }
 
@@ -211,7 +241,16 @@ export class GameService {
     const size  = room.gridSize || GRID_START;
     const cells = this.store.buildCells(size);
     room.board.forEach((m, i) => { if (m) cells[i] = { ...cells[i], mark: m }; });
-    this.store.patch({ gridSize: size, cells, currentTurn: room.turn, gameActive: room.status === 'playing', lastMoveIndex: null });
+    this.store.patch({
+      gridSize: size,
+      cells,
+      currentTurn: room.turn,
+      gameActive: room.status === 'playing',
+      winner: null,
+      winCombo: [],
+      expanding: false,
+      lastMoveIndex: null,
+    });
   }
 
   /* ── Persistence ────────────────────────────────────────── */

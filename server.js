@@ -11,6 +11,7 @@ const { Server } = require('socket.io');
 const PORT       = process.env.PORT || 3000;
 const WIN_LENGTH = 5;
 const GRID_START = 12;
+const MAX_GRID   = 48;
 const CLIENT_ORIGINS = (process.env.CLIENT_ORIGIN ||
   'https://tictoctoe-angular.vercel.app,http://localhost:4200')
   .split(',')
@@ -29,7 +30,7 @@ function generateCode() {
   return code;
 }
 
-function checkResult(board, size) {
+function checkResult(board, size, allowDraw = false) {
   const DIRS = [[0,1],[1,0],[1,1],[1,-1]];
   for (let idx = 0; idx < board.length; idx++) {
     const mark = board[idx]; if (!mark) continue;
@@ -46,7 +47,7 @@ function checkResult(board, size) {
       if (combo.length===WIN_LENGTH) return {winner:mark,combo};
     }
   }
-  if (board.every(c=>c!==null)) return {winner:'draw',combo:null};
+  if (allowDraw && board.every(c=>c!==null)) return {winner:'draw',combo:null};
   return null;
 }
 
@@ -124,8 +125,8 @@ io.on('connection', socket => {
 
   socket.on('room:join', ({nickname,code}) => {
     const room = rooms.get(code);
-    if (!room)                   { socket.emit('room:error',{message:'Room not found'}); return; }
-    if (room.status!=='waiting') { socket.emit('room:error',{message:'Room not available'}); return; }
+    if (!room)                   { socket.emit('room:error',{code:'ROOM_NOT_FOUND', message:'Room not found'}); return; }
+    if (room.status!=='waiting') { socket.emit('room:error',{code:'ROOM_UNAVAILABLE', message:'Room not available'}); return; }
     room.players.push({id:socket.id,nickname:nickname.trim().slice(0,16),mark:'O'});
     room.status='playing';
     socket.join(code);
@@ -137,21 +138,21 @@ io.on('connection', socket => {
   socket.on('game:move', ({code,index}) => {
     const room = rooms.get(code); if(!room||room.status!=='playing') return;
     const player = room.players.find(p=>p.id===socket.id); if(!player) return;
-    if (player.mark!==room.turn) { socket.emit('room:error',{message:"Not your turn"}); return; }
-    if (index<0||index>=room.board.length||room.board[index]!==null) { socket.emit('room:error',{message:'Invalid move'}); return; }
+    if (player.mark!==room.turn) { socket.emit('room:error',{code:'NOT_YOUR_TURN', message:"Not your turn"}); return; }
+    if (index<0||index>=room.board.length||room.board[index]!==null) { socket.emit('room:error',{code:'INVALID_MOVE', message:'Invalid move'}); return; }
 
     room.board[index]=player.mark;
-    const result = checkResult(room.board,room.gridSize);
+    const result = checkResult(room.board, room.gridSize, room.gridSize >= MAX_GRID);
 
     if (result) {
       room.status='done';
       if (result.winner==='draw') room.scores.draw++;
       else room.scores[result.winner]++;
-      io.to(code).emit('game:move',{board:room.board,turn:room.turn,result,scores:room.scores,index});
+      io.to(code).emit('game:move',{board:room.board,turn:room.turn,result,scores:room.scores,index,mark:player.mark});
       console.log(`[Room ${code}] winner:${result.winner}`);
     } else {
       // Check board full → expand grid
-      if (room.board.every(c=>c!==null)) {
+      if (room.board.every(c=>c!==null) && room.gridSize < MAX_GRID) {
         const oldSize=room.gridSize, newSize=oldSize*2;
         const offset=Math.floor((newSize-oldSize)/2);
         const newBoard=Array(newSize*newSize).fill(null);
@@ -164,7 +165,7 @@ io.on('connection', socket => {
         console.log(`[Room ${code}] grid expanded to ${newSize}x${newSize}`);
       } else {
         room.turn=room.turn==='X'?'O':'X';
-        io.to(code).emit('game:move',{board:room.board,turn:room.turn,result:null,scores:room.scores,index});
+        io.to(code).emit('game:move',{board:room.board,turn:room.turn,result:null,scores:room.scores,index,mark:player.mark});
       }
     }
   });
@@ -201,7 +202,7 @@ io.on('connection', socket => {
     const player=room.players.find(p=>p.id===socket.id); if(!player) return;
     room.players=room.players.filter(p=>p.id!==socket.id);
     socket.leave(code);
-    socket.to(code).emit('room:opponent-left',{message:`${player.nickname} left the game`});
+    socket.to(code).emit('room:opponent-left',{nickname:player.nickname, reason:'left', message:`${player.nickname} left the game`});
     if(room.players.length===0) rooms.delete(code);
     else { room.status='waiting'; room.rematch.clear(); }
   });
@@ -210,7 +211,7 @@ io.on('connection', socket => {
     const found=findRoom(socket.id); if(!found) return;
     const {room,player}=found;
     room.players=room.players.filter(p=>p.id!==socket.id);
-    socket.to(room.code).emit('room:opponent-left',{message:`${player.nickname} disconnected`});
+    socket.to(room.code).emit('room:opponent-left',{nickname:player.nickname, reason:'disconnected', message:`${player.nickname} disconnected`});
     if(room.players.length===0) rooms.delete(room.code);
     else { room.status='waiting'; room.rematch.clear(); }
     console.log(`[-] ${socket.id} (${player.nickname})`);
