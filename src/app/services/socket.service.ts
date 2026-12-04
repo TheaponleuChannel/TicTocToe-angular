@@ -218,7 +218,7 @@ export class SocketService {
       if (d.result?.winner === 'draw') {
         this.sound.playDraw();
       } else if (d.result?.winner) {
-        this.sound.playWin();
+        d.result.winner === myMark ? this.sound.playWin() : this.sound.playLose();
       } else if (d.mark && d.mark !== myMark) {
         this.sound.playPlace(d.mark);
       }

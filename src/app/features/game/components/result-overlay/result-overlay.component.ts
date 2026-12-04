@@ -28,7 +28,10 @@ interface WinPreview {
   imports: [CommonModule, ButtonComponent, TranslatePipe],
   template: `
     <div class="result-overlay" [class.visible]="!!store.winner()" role="dialog" aria-modal="true">
-      <div class="result-box" [class.win-x]="store.winner() === 'X'" [class.win-o]="store.winner() === 'O'">
+      <div class="result-box"
+           [class.is-victory]="outcome() === 'victory'"
+           [class.is-defeat]="outcome() === 'defeat'"
+           [class.is-draw]="outcome() === 'draw'">
         <div class="result-icon">{{ icon() }}</div>
         <h2 class="result-title" [style.color]="titleColor()">{{ heading() }}</h2>
         <p  class="result-sub">{{ sub() }}</p>
@@ -67,7 +70,7 @@ interface WinPreview {
           <span class="rs-chip o-color">O: {{ store.scores().p2 }}</span>
         </div>
         <div class="result-btns">
-          <app-button variant="primary" [loading]="waiting()" (clicked)="playAgain.emit()">
+          <app-button [variant]="outcome() === 'defeat' ? 'secondary' : 'primary'" [loading]="waiting()" (clicked)="playAgain.emit()">
             {{ (waiting() ? 'result.waiting' : 'result.playAgain') | t }}
           </app-button>
           <app-button variant="ghost" (clicked)="menu.emit()">
@@ -95,25 +98,46 @@ export class ResultOverlayComponent {
     }, { allowSignalWrites: true });
   }
 
-  icon       = computed(() => this.store.winner() === 'draw' ? '🤝' : '🏆');
-  titleColor = computed(() => {
+  readonly outcome = computed<'victory' | 'defeat' | 'draw' | null>(() => {
     const w = this.store.winner();
-    return w === 'X' ? 'var(--x-color)' : w === 'O' ? 'var(--o-color)' : 'var(--draw)';
+    if (!w) return null;
+    if (w === 'draw') return 'draw';
+    return w === this.store.myMark() ? 'victory' : 'defeat';
   });
+
+  icon = computed(() => {
+    const out = this.outcome();
+    if (out === 'victory') return '🏆';
+    if (out === 'defeat')  return '💔';
+    return '🤝';
+  });
+
+  titleColor = computed(() => {
+    const out = this.outcome();
+    if (out === 'victory') return 'var(--x-color)';
+    if (out === 'defeat')  return '#ff5c8a';
+    return 'var(--draw)';
+  });
+
   heading = computed(() => {
     this.i18n.lang();
-    const w = this.store.winner();
-    const s = this.store.state();
-    if (w === 'draw') return this.i18n.t('result.draw');
-    if (w === 'X')    return this.i18n.t('result.wins', { name: s.p1Name.slice(0, 12).toUpperCase() });
-    if (w === 'O')    return this.i18n.t('result.wins', { name: s.p2Name.slice(0, 12).toUpperCase() });
+    const out = this.outcome();
+    if (out === 'victory') return this.i18n.t('result.victory');
+    if (out === 'defeat')  return this.i18n.t('result.defeat');
+    if (out === 'draw')    return this.i18n.t('result.draw');
     return '';
   });
+
   sub = computed(() => {
     this.i18n.lang();
-    const w = this.store.winner();
-    if (w === 'draw') return this.i18n.t('result.drawSub');
-    if (w) return this.i18n.t('result.winSub');
+    const out = this.outcome();
+    const s = this.store.state();
+    if (out === 'victory') return this.i18n.t('result.victorySub');
+    if (out === 'defeat') {
+      const winnerName = s.winner === 'X' ? s.p1Name : s.p2Name;
+      return this.i18n.t('result.defeatSub', { name: winnerName });
+    }
+    if (out === 'draw') return this.i18n.t('result.drawSub');
     return '';
   });
 

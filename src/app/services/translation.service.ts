@@ -147,8 +147,12 @@ const TRANSLATIONS: Record<Lang, Record<string, string>> = {
 
     // Result Overlay
     'result.draw': 'DRAW!',
+    'result.victory': 'VICTORY!',
+    'result.defeat': 'DEFEAT',
     'result.wins': '{{name}} WINS!',
     'result.drawSub': 'No winner — great battle!',
+    'result.victorySub': 'Excellent strategy! You conquered the grid! 🎯',
+    'result.defeatSub': '{{name}} won this round — you move first next match!',
     'result.winSub': 'Excellent strategy! 🎯',
     'result.playAgain': 'Play Again',
     'result.waiting': 'WAITING…',
@@ -356,8 +360,12 @@ const TRANSLATIONS: Record<Lang, Record<string, string>> = {
 
     // Result Overlay
     'result.draw': 'ស្មើគ្នា!',
+    'result.victory': 'ជ័យជម្នះ!',
+    'result.defeat': 'បរាជ័យ',
     'result.wins': '{{name}} ឈ្នះ!',
     'result.drawSub': 'គ្មានអ្នកឈ្នះ — ការប្រកួតដ៏អស្ចារ្យ!',
+    'result.victorySub': 'យុទ្ធសាស្ត្រដ៏ល្អឥតខ្ចោះ! អ្នកបានឈ្នះការប្រកួត! 🎯',
+    'result.defeatSub': '{{name}} ឈ្នះជុំនេះ — អ្នកនឹងដាក់មុននៅជុំបន្ទាប់!',
     'result.winSub': 'យុទ្ធសាស្ត្រដ៏ល្អឥតខ្ចោះ! 🎯',
     'result.playAgain': 'លេងម្តងទៀត',
     'result.waiting': 'កំពុងរង់ចាំ…',

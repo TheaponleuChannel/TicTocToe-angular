@@ -8,21 +8,34 @@ export class SoundService {
   private voices: SpeechSynthesisVoice[] = [];
   private activeUtterance: SpeechSynthesisUtterance | null = null;
   private activeAudio: HTMLAudioElement | null = null;
+  private activeBufferSource: AudioBufferSourceNode | null = null;
   private speakTimer: ReturnType<typeof setTimeout> | null = null;
 
   constructor() {
-    if (typeof window !== 'undefined' && 'speechSynthesis' in window) {
-      const loadVoices = () => {
-        this.voices = window.speechSynthesis.getVoices();
+    if (typeof window !== 'undefined') {
+      if ('speechSynthesis' in window) {
+        const loadVoices = () => {
+          this.voices = window.speechSynthesis.getVoices();
+        };
+        loadVoices();
+        window.speechSynthesis.addEventListener?.('voiceschanged', loadVoices);
+      }
+
+      // Unlock AudioContext on the first user gesture so incoming opponent voice always plays
+      const unlock = () => {
+        try {
+          const ctx = this.audioCtx;
+          if (ctx.state === 'suspended') ctx.resume().catch(() => {});
+        } catch {}
       };
-      loadVoices();
-      window.speechSynthesis.addEventListener?.('voiceschanged', loadVoices);
+      window.addEventListener('pointerdown', unlock, { passive: true });
+      window.addEventListener('keydown', unlock, { passive: true });
     }
   }
 
   private get audioCtx(): AudioContext {
     if (!this.ctx) this.ctx = new AudioContext();
-    if (this.ctx.state === 'suspended') this.ctx.resume();
+    if (this.ctx.state === 'suspended') this.ctx.resume().catch(() => {});
     return this.ctx;
   }
 
@@ -38,6 +51,10 @@ export class SoundService {
     if (this.speakTimer) {
       clearTimeout(this.speakTimer);
       this.speakTimer = null;
+    }
+    if (this.activeBufferSource) {
+      try { this.activeBufferSource.stop(); } catch {}
+      this.activeBufferSource = null;
     }
     if (this.activeAudio) {
       try {
@@ -82,73 +99,90 @@ export class SoundService {
 
     const hasKhmer = /[\u1780-\u17FF]/.test(clean);
     const wantKm = hasKhmer || lang === 'km';
-    const prefix = wantKm ? 'km' : 'en';
+    const targetLang: 'en' | 'km' = wantKm ? 'km' : 'en';
 
-    const synth = 'speechSynthesis' in window ? window.speechSynthesis : null;
-    if (synth && this.voices.length === 0) {
-      this.voices = synth.getVoices();
-    }
-
-    // Prefer a native/natural voice matching the language
-    const matched =
-      this.voices.find(v => v.lang.toLowerCase().startsWith(prefix) && /natural|google|online/i.test(v.name)) ||
-      this.voices.find(v => v.lang.toLowerCase().startsWith(prefix));
-
-    // If Khmer (or no native voice installed on OS/browser), use server /tts audio stream
-    if (!matched) {
-      this.speakViaServerTts(clean, wantKm ? 'km' : 'en');
-      return;
-    }
-
-    if (!synth) return;
-
-    try {
-      this.stopSpeech();
-
-      const utter = new SpeechSynthesisUtterance(clean);
-      utter.lang = matched.lang;
-      utter.voice = matched;
-      utter.rate = 1.0;
-      utter.pitch = 1.0;
-      utter.volume = 1.0;
-      utter.onend = () => { if (this.activeUtterance === utter) this.activeUtterance = null; };
-      utter.onerror = () => {
-        if (this.activeUtterance === utter) this.activeUtterance = null;
-        this.speakViaServerTts(clean, wantKm ? 'km' : 'en');
-      };
-
-      this.activeUtterance = utter;
-
-      const needsCancel = synth.speaking || synth.pending;
-      if (needsCancel) {
-        synth.cancel();
+    // Use server /tts decoded through unlocked Web Audio API so BOTH sender & opponent
+    // hear crystal-clear Khmer and English voice without HTMLAudio/SpeechSynthesis blocking.
+    this.speakViaServerTts(clean, targetLang).then(ok => {
+      if (!ok) {
+        this.speakViaBrowserSynth(clean, targetLang);
       }
-      this.speakTimer = setTimeout(() => {
-        try {
-          synth.resume();
-          synth.speak(utter);
-        } catch {
-          this.speakViaServerTts(clean, wantKm ? 'km' : 'en');
-        }
-      }, needsCancel ? 60 : 10);
-    } catch {
-      this.speakViaServerTts(clean, wantKm ? 'km' : 'en');
-    }
+    });
   }
 
-  private speakViaServerTts(text: string, lang: 'en' | 'km'): void {
+  private async speakViaServerTts(text: string, lang: 'en' | 'km'): Promise<boolean> {
     try {
       this.stopSpeech();
       const base = environment.socketUrl.replace(/\/$/, '');
       const url = `${base}/tts?lang=${lang}&q=${encodeURIComponent(text)}`;
-      const audio = new Audio(url);
-      audio.volume = 1.0;
-      this.activeAudio = audio;
-      audio.onended = () => { if (this.activeAudio === audio) this.activeAudio = null; };
-      audio.onerror = () => { if (this.activeAudio === audio) this.activeAudio = null; };
-      audio.play().catch(() => {});
+
+      // Decode through the already-unlocked AudioContext so opponent tab always plays
+      const res = await fetch(url);
+      if (!res.ok) return false;
+      const arrayBuf = await res.arrayBuffer();
+      const ctx = this.audioCtx;
+      if (ctx.state === 'suspended') {
+        await ctx.resume().catch(() => {});
+      }
+      const audioBuf = await ctx.decodeAudioData(arrayBuf.slice(0));
+      const src = ctx.createBufferSource();
+      src.buffer = audioBuf;
+      src.connect(ctx.destination);
+      this.activeBufferSource = src;
+      src.onended = () => {
+        if (this.activeBufferSource === src) this.activeBufferSource = null;
+      };
+      src.start(0);
+      return true;
     } catch {
-      // ignore playback restrictions
+      // Fallback to HTMLAudioElement
+      try {
+        const base = environment.socketUrl.replace(/\/$/, '');
+        const url = `${base}/tts?lang=${lang}&q=${encodeURIComponent(text)}`;
+        const audio = new Audio(url);
+        audio.volume = 1.0;
+        this.activeAudio = audio;
+        audio.onended = () => { if (this.activeAudio === audio) this.activeAudio = null; };
+        await audio.play();
+        return true;
+      } catch {
+        return false;
+      }
+    }
+  }
+
+  private speakViaBrowserSynth(clean: string, lang: 'en' | 'km'): void {
+    if (typeof window === 'undefined' || !('speechSynthesis' in window)) return;
+    try {
+      const synth = window.speechSynthesis;
+      if (this.voices.length === 0) {
+        this.voices = synth.getVoices();
+      }
+      const prefix = lang === 'km' ? 'km' : 'en';
+      const matched =
+        this.voices.find(v => v.lang.toLowerCase().startsWith(prefix) && /natural|google|online/i.test(v.name)) ||
+        this.voices.find(v => v.lang.toLowerCase().startsWith(prefix));
+
+      const utter = new SpeechSynthesisUtterance(clean);
+      utter.lang = matched?.lang || (lang === 'km' ? 'km-KH' : 'en-US');
+      if (matched) utter.voice = matched;
+      utter.rate = 1.0;
+      utter.pitch = 1.0;
+      utter.volume = 1.0;
+      utter.onend = () => { if (this.activeUtterance === utter) this.activeUtterance = null; };
+      utter.onerror = () => { if (this.activeUtterance === utter) this.activeUtterance = null; };
+      this.activeUtterance = utter;
+
+      const needsCancel = synth.speaking || synth.pending;
+      if (needsCancel) synth.cancel();
+      this.speakTimer = setTimeout(() => {
+        try {
+          synth.resume();
+          synth.speak(utter);
+        } catch {}
+      }, needsCancel ? 60 : 10);
+    } catch {
+      // ignore
     }
   }
 
@@ -177,6 +211,20 @@ export class SoundService {
       gain.gain.setValueAtTime(0.15, t);
       gain.gain.exponentialRampToValueAtTime(0.001, t + 0.25);
       osc.start(t); osc.stop(t + 0.25);
+    });
+  }
+
+  playLose(): void {
+    if (!this._enabled) return;
+    const ctx = this.audioCtx;
+    [392, 349, 311, 261].forEach((freq, i) => {
+      const osc = ctx.createOscillator(); const gain = ctx.createGain();
+      osc.connect(gain); gain.connect(ctx.destination);
+      osc.frequency.value = freq; osc.type = 'sawtooth';
+      const t = ctx.currentTime + i * 0.14;
+      gain.gain.setValueAtTime(0.08, t);
+      gain.gain.exponentialRampToValueAtTime(0.001, t + 0.26);
+      osc.start(t); osc.stop(t + 0.26);
     });
   }
 

@@ -16,8 +16,9 @@ export class ConfettiComponent implements OnDestroy {
 
   private readonly winnerEffect = effect(() => {
     const w = this.store.winner();
-    if (w && w !== 'draw') this.burst(130);
-    else if (!w) this.stop();
+    const myMark = this.store.myMark();
+    if (w && w !== 'draw' && w === myMark) this.burst(130);
+    else this.stop();
   });
 
   ngOnDestroy(): void { this.stop(); }

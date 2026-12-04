@@ -153,6 +153,7 @@ export class GameComponent implements OnInit, OnDestroy {
     if (s.mode !== 'mp' || !s.room.code || !this.socket.isAvailable()) return;
     const lang = this.i18n.lang();
     this.socket.sendQuickPlay(s.room.code, 'message', message, this.voiceChatOn, lang);
+    if (this.voiceChatOn) this.sound.speak(message, lang);
     this.showMyMessage(message);
     this.activeQuickPanel = null;
   }
@@ -164,6 +165,7 @@ export class GameComponent implements OnInit, OnDestroy {
     if (s.mode !== 'mp' || !s.room.code || !this.socket.isAvailable()) return;
     const lang = this.i18n.lang();
     this.socket.sendQuickPlay(s.room.code, 'message', message, this.voiceChatOn, lang);
+    if (this.voiceChatOn) this.sound.speak(message, lang);
     this.showMyMessage(message);
     this.customMessage = '';
     this.activeQuickPanel = null;

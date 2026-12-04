@@ -19,8 +19,20 @@
   overflow-y: auto;
   box-shadow: 0 24px 64px rgba(0, 0, 0, .65);
 }
-.result-box.win-x { border-color: rgba(0, 220, 255, .48); box-shadow: 0 0 42px rgba(0, 220, 255, .18), 0 24px 64px rgba(0, 0, 0, .65); }
-.result-box.win-o { border-color: rgba(255, 77, 166, .48); box-shadow: 0 0 42px rgba(255, 77, 166, .18), 0 24px 64px rgba(0, 0, 0, .65); }
+.result-box.is-victory {
+  border-color: rgba(0, 220, 255, .58);
+  background: linear-gradient(160deg, rgba(12, 34, 56, .96), rgba(9, 15, 29, .96));
+  box-shadow: 0 0 48px rgba(0, 220, 255, .24), 0 24px 64px rgba(0, 0, 0, .65);
+}
+.result-box.is-defeat {
+  border-color: rgba(255, 77, 138, .55);
+  background: linear-gradient(160deg, rgba(44, 14, 30, .96), rgba(14, 10, 22, .96));
+  box-shadow: 0 0 48px rgba(255, 77, 138, .22), 0 24px 64px rgba(0, 0, 0, .68);
+}
+.result-box.is-draw {
+  border-color: rgba(255, 209, 102, .5);
+  box-shadow: 0 0 42px rgba(255, 209, 102, .16), 0 24px 64px rgba(0, 0, 0, .65);
+}
 .result-icon  { font-size: 2.5rem; animation: pop .4s .1s both; line-height: 1; }
 .result-title {
   font-family: var(--font-display); font-size: clamp(1.2rem, 4.8vw, 1.8rem);
@@ -100,6 +112,21 @@
 }
 @keyframes draw-win-line {
   to { stroke-dashoffset: 0; }
+}
+
+.is-defeat .win-preview-label { color: #ff6b98; }
+.is-defeat .win-preview-board {
+  border-color: rgba(255, 77, 138, .42);
+  box-shadow: inset 0 0 18px rgba(0, 0, 0, .55), 0 0 20px rgba(255, 77, 138, .15);
+}
+.is-defeat .pv-cell.pv-win {
+  background: rgba(255, 77, 138, .2);
+  border-color: rgba(255, 77, 138, .8);
+  box-shadow: inset 0 0 8px rgba(255, 77, 138, .3);
+}
+.is-defeat .pv-line {
+  stroke: #ff5c8a;
+  filter: drop-shadow(0 0 6px rgba(255, 77, 138, .9));
 }
 
 .result-scores {

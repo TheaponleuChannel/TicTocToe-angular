@@ -104,7 +104,9 @@ export class BoardComponent implements OnInit, OnDestroy {
         this.scheduleAIMove();
       });
       if (result?.winner) {
-        result.winner === 'draw' ? this.sound.playDraw() : this.sound.playWin();
+        result.winner === 'draw'
+          ? this.sound.playDraw()
+          : (result.winner === s.myMark ? this.sound.playWin() : this.sound.playLose());
         return;
       }
       // Trigger AI move after brief delay if not expanding
@@ -151,7 +153,9 @@ export class BoardComponent implements OnInit, OnDestroy {
       this.toast.show(this.i18n.t('toast.gridExpanded', { size: this.store.gridSize() }), 'warning', 3200);
     });
     if (result?.winner) {
-      result.winner === 'draw' ? this.sound.playDraw() : this.sound.playWin();
+      result.winner === 'draw'
+        ? this.sound.playDraw()
+        : (result.winner === s.myMark ? this.sound.playWin() : this.sound.playLose());
     }
   }
 
