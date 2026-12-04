@@ -7,12 +7,24 @@ import { TranslationService } from './translation.service';
 import { Mark, MoveResult, QuickPlayEvent, ServerRoom } from '../models/game.models';
 import { environment } from '../../environments/environment';
 
+export interface PendingMatch {
+  matchId: string;
+  myMark: 'X' | 'O';
+  role: 'host' | 'guest';
+  opponent: string;
+  timeoutMs: number;
+  accepted: boolean;
+  opponentAccepted: boolean;
+}
+
 @Injectable({ providedIn: 'root' })
 export class SocketService {
   private socket: any = null;
   private socketClientLoading: Promise<void> | null = null;
   private connecting: Promise<void> | null = null;
   readonly quickPlayEvent = signal<QuickPlayEvent | null>(null);
+  readonly searchingMatch = signal<boolean>(false);
+  readonly pendingMatch = signal<PendingMatch | null>(null);
   readonly opponentReconnecting = signal<{ nickname: string; graceMs: number } | null>(null);
   readonly opponentLeftEvent = signal<{ nickname: string; reason: string } | null>(null);
   readonly lastError = signal<number>(0);
@@ -70,7 +82,11 @@ export class SocketService {
         reject(err);
       });
       this.socket.on('connect', () => this.game.store.patch({ connected: true }));
-      this.socket.on('disconnect', () => this.game.store.patch({ connected: false }));
+      this.socket.on('disconnect', () => {
+        this.searchingMatch.set(false);
+        this.pendingMatch.set(null);
+        this.game.store.patch({ connected: false });
+      });
       this.socket.on('connect_error', () => this.game.store.patch({ connected: false }));
       this._registerHandlers();
     });
@@ -103,6 +119,72 @@ export class SocketService {
 
   private _registerHandlers(): void {
     const s = this.socket;
+
+    s.on('match:searching', () => {
+      this.pendingMatch.set(null);
+      this.searchingMatch.set(true);
+    });
+
+    s.on('match:cancelled', () => {
+      this.searchingMatch.set(false);
+      this.pendingMatch.set(null);
+    });
+
+    s.on('match:ready-check', (d: {
+      matchId: string;
+      myMark: 'X' | 'O';
+      role: 'host' | 'guest';
+      opponent: string;
+      timeoutMs: number;
+    }) => {
+      this.searchingMatch.set(false);
+      this.pendingMatch.set({
+        ...d,
+        accepted: false,
+        opponentAccepted: false,
+      });
+      this.sound.playPlace(d.myMark);
+    });
+
+    s.on('match:ready-update', (d: {
+      matchId: string;
+      accepted: boolean;
+      opponentAccepted: boolean;
+    }) => {
+      this.pendingMatch.update(pm =>
+        pm && pm.matchId === d.matchId
+          ? { ...pm, accepted: d.accepted, opponentAccepted: d.opponentAccepted }
+          : pm
+      );
+    });
+
+    s.on('match:declined', (d: { requeued?: boolean }) => {
+      this.pendingMatch.set(null);
+      if (d?.requeued) {
+        this.searchingMatch.set(true);
+        this.toast.show(this.i18n.t('toast.matchDeclinedRequeue'), 'warning', 3200);
+      } else {
+        this.searchingMatch.set(false);
+      }
+    });
+
+    s.on('match:found', (d: { room: ServerRoom; role: 'host' | 'guest'; myMark: 'X' | 'O' }) => {
+      this.searchingMatch.set(false);
+      this.pendingMatch.set(null);
+      this.opponentReconnecting.set(null);
+      this.opponentLeftEvent.set(null);
+      const hp = d.room.players.find(p => p.mark === 'X');
+      const gp = d.room.players.find(p => p.mark === 'O');
+      this.game.store.patch({ room: { code: d.room.code, role: d.role } });
+      this.game.startGame(
+        'mp',
+        hp?.nickname || this.i18n.t('common.host'),
+        gp?.nickname || this.i18n.t('common.guest'),
+        d.myMark,
+      );
+      this.game.applyFullServerState(d.room);
+      this.toast.show(this.i18n.t('toast.matchFound'), 'success');
+    });
 
     s.on('room:created', (d: { room: ServerRoom }) => {
       this.game.store.patch({ room: { code: d.room.code, role: 'host' }, screen: 'waiting' });
@@ -248,6 +330,50 @@ export class SocketService {
       case 'INVALID_MOVE': return this.i18n.t('toast.invalidMove');
       default: return d.message || this.i18n.t('toast.connectError');
     }
+  }
+
+  async searchMatch(nickname: string): Promise<boolean> {
+    try {
+      await this.connect();
+      this.searchingMatch.set(true);
+      let acked = false;
+      const ackTimeout = setTimeout(() => {
+        if (!acked && this.searchingMatch()) {
+          this.searchingMatch.set(false);
+          this.toast.show(this.i18n.t('toast.connectError'), 'error', 5000);
+        }
+      }, 4500);
+      this.socket.emit(
+        'match:search',
+        { nickname, playerId: this.game.store.playerId },
+        () => {
+          acked = true;
+          clearTimeout(ackTimeout);
+        },
+      );
+      return true;
+    } catch {
+      this.searchingMatch.set(false);
+      this.toast.show(this.i18n.t('toast.connectError'), 'error', 5000);
+      return false;
+    }
+  }
+
+  cancelMatchSearch(): void {
+    this.searchingMatch.set(false);
+    this.pendingMatch.set(null);
+    this.socket?.emit('match:cancel');
+  }
+
+  acceptMatch(matchId: string): void {
+    this.pendingMatch.update(pm => pm && pm.matchId === matchId ? { ...pm, accepted: true } : pm);
+    this.socket?.emit('match:accept', { matchId });
+  }
+
+  declineMatch(matchId: string): void {
+    this.pendingMatch.set(null);
+    this.searchingMatch.set(false);
+    this.socket?.emit('match:decline', { matchId });
   }
 
   async createRoom(nickname: string): Promise<boolean> {

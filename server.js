@@ -19,8 +19,92 @@ const CLIENT_ORIGINS = (process.env.CLIENT_ORIGIN ||
   .map(origin => origin.trim())
   .filter(Boolean);
 
-/* ── Room store ────────────────────────────────────────── */
+/* ── Room store & Matchmaking queue ────────────────────── */
 const rooms = new Map();
+const pendingMatches = new Map();
+const MATCH_READY_MS = 15000;
+let matchQueue = [];
+
+function removeFromQueue(socketId) {
+  matchQueue = matchQueue.filter(entry => entry.id !== socketId);
+}
+
+function cancelPendingMatch(matchId, actorSocketId, reason) {
+  const pending = pendingMatches.get(matchId);
+  if (!pending) return;
+  clearTimeout(pending.timeout);
+  pendingMatches.delete(matchId);
+
+  for (const p of pending.players) {
+    const sock = io.sockets.sockets.get(p.id);
+    if (!sock || !sock.connected) continue;
+    if (p.id === actorSocketId) {
+      sock.emit('match:cancelled');
+    } else if (reason === 'timeout' && !p.accepted) {
+      sock.emit('match:cancelled');
+    } else {
+      // Re-queue the player who was ready / didn't decline
+      removeFromQueue(p.id);
+      matchQueue.unshift({ id: p.id, playerId: p.playerId, nickname: p.nickname });
+      sock.emit('match:declined', { requeued: true, reason });
+    }
+  }
+  tryMatchQueue();
+}
+
+function tryMatchQueue() {
+  matchQueue = matchQueue.filter(entry => {
+    const sock = io.sockets.sockets.get(entry.id);
+    return sock && sock.connected;
+  });
+
+  while (matchQueue.length >= 2) {
+    const host = matchQueue.shift();
+    const guest = matchQueue.shift();
+    const hostSocket = io.sockets.sockets.get(host.id);
+    const guestSocket = io.sockets.sockets.get(guest.id);
+    if (!hostSocket || !hostSocket.connected) {
+      if (guestSocket && guestSocket.connected) matchQueue.unshift(guest);
+      continue;
+    }
+    if (!guestSocket || !guestSocket.connected) {
+      matchQueue.unshift(host);
+      continue;
+    }
+
+    const matchId = generateCode();
+    const hostPlayerId = host.playerId || host.id;
+    const guestPlayerId = (guest.playerId && guest.playerId !== hostPlayerId)
+      ? guest.playerId
+      : `${guest.id}_${Date.now()}`;
+
+    const pending = {
+      matchId,
+      players: [
+        { id: host.id,  playerId: hostPlayerId,  nickname: host.nickname,  mark: 'X', accepted: false },
+        { id: guest.id, playerId: guestPlayerId, nickname: guest.nickname, mark: 'O', accepted: false },
+      ],
+      timeout: setTimeout(() => cancelPendingMatch(matchId, null, 'timeout'), MATCH_READY_MS),
+    };
+    pendingMatches.set(matchId, pending);
+
+    hostSocket.emit('match:ready-check', {
+      matchId,
+      myMark: 'X',
+      role: 'host',
+      opponent: guest.nickname,
+      timeoutMs: MATCH_READY_MS,
+    });
+    guestSocket.emit('match:ready-check', {
+      matchId,
+      myMark: 'O',
+      role: 'guest',
+      opponent: host.nickname,
+      timeoutMs: MATCH_READY_MS,
+    });
+    console.log(`[MatchReady ${matchId}] ${host.nickname} (X) vs ${guest.nickname} (O)`);
+  }
+}
 
 /* ── Helpers ───────────────────────────────────────────── */
 function generateCode() {
@@ -113,6 +197,7 @@ io.on('connection', socket => {
 
   socket.on('room:create', ({nickname, playerId}) => {
     if (!nickname) return;
+    removeFromQueue(socket.id);
     const code = generateCode();
     rooms.set(code, {
       code,
@@ -139,6 +224,7 @@ io.on('connection', socket => {
   });
 
   socket.on('room:join', ({nickname, code, playerId}) => {
+    removeFromQueue(socket.id);
     const room = rooms.get(code);
     if (!room)                   { socket.emit('room:error',{code:'ROOM_NOT_FOUND', message:'Room not found'}); return; }
     if (room.status!=='waiting') { socket.emit('room:error',{code:'ROOM_UNAVAILABLE', message:'Room not available'}); return; }
@@ -258,9 +344,21 @@ io.on('connection', socket => {
     const player=room.players.find(p=>p.id===socket.id); if(!player) return;
     room.rematch.add(player.playerId);
     if (room.rematch.size===2) {
+      const prevWinner = room.lastResult?.winner;
+      const prevStart  = room.startingTurn || 'X';
+      const nextTurn   = prevWinner === 'X'
+        ? 'O'
+        : prevWinner === 'O'
+          ? 'X'
+          : (prevStart === 'X' ? 'O' : 'X');
       room.board=Array(GRID_START*GRID_START).fill(null);
-      room.turn='X'; room.status='playing'; room.gridSize=GRID_START;
-      room.lastMoveIndex=null; room.lastResult=null; room.rematch.clear();
+      room.turn=nextTurn;
+      room.startingTurn=nextTurn;
+      room.status='playing';
+      room.gridSize=GRID_START;
+      room.lastMoveIndex=null;
+      room.lastResult=null;
+      room.rematch.clear();
       io.to(code).emit('game:rematch',{room:view(room)});
     } else {
       socket.emit('game:rematch-waiting',{message:'Waiting for opponent...'});
@@ -279,7 +377,115 @@ io.on('connection', socket => {
     else { room.status='waiting'; room.rematch.clear(); }
   });
 
+  socket.on('match:search', ({nickname, playerId} = {}, ack) => {
+    const cleanNick = String(nickname || '').trim().slice(0, 16) || 'PLAYER';
+    removeFromQueue(socket.id);
+
+    matchQueue.push({
+      id: socket.id,
+      playerId: playerId || socket.id,
+      nickname: cleanNick,
+    });
+
+    if (typeof ack === 'function') ack({ ok: true });
+    socket.emit('match:searching', { queueSize: matchQueue.length });
+    console.log(`[Queue] ${cleanNick} searching (${matchQueue.length} waiting)`);
+
+    tryMatchQueue();
+  });
+
+  socket.on('match:accept', ({matchId} = {}) => {
+    const pending = pendingMatches.get(matchId);
+    if (!pending) return;
+    const player = pending.players.find(p => p.id === socket.id);
+    if (!player) return;
+
+    player.accepted = true;
+    const [host, guest] = pending.players;
+    const hostSocket = io.sockets.sockets.get(host.id);
+    const guestSocket = io.sockets.sockets.get(guest.id);
+
+    if (host.accepted && guest.accepted) {
+      clearTimeout(pending.timeout);
+      pendingMatches.delete(matchId);
+
+      if (!hostSocket || !hostSocket.connected || !guestSocket || !guestSocket.connected) {
+        cancelPendingMatch(matchId, null, 'disconnected');
+        return;
+      }
+
+      const code = generateCode();
+      const room = {
+        code,
+        players: [
+          {
+            id: host.id,
+            playerId: host.playerId,
+            nickname: host.nickname,
+            mark: 'X',
+            disconnected: false,
+            disconnectTimer: null,
+          },
+          {
+            id: guest.id,
+            playerId: guest.playerId,
+            nickname: guest.nickname,
+            mark: 'O',
+            disconnected: false,
+            disconnectTimer: null,
+          },
+        ],
+        board: Array(GRID_START * GRID_START).fill(null),
+        turn: 'X',
+        status: 'playing',
+        scores: { X: 0, O: 0, draw: 0 },
+        gridSize: GRID_START,
+        rematch: new Set(),
+        lastMoveIndex: null,
+        lastResult: null,
+      };
+      rooms.set(code, room);
+      hostSocket.join(code);
+      guestSocket.join(code);
+
+      hostSocket.emit('match:found',  { room: view(room), role: 'host',  myMark: 'X' });
+      guestSocket.emit('match:found', { room: view(room), role: 'guest', myMark: 'O' });
+      console.log(`[Match ${code}] ${host.nickname} (X) vs ${guest.nickname} (O) started`);
+      return;
+    }
+
+    if (hostSocket) {
+      hostSocket.emit('match:ready-update', {
+        matchId,
+        accepted: host.accepted,
+        opponentAccepted: guest.accepted,
+      });
+    }
+    if (guestSocket) {
+      guestSocket.emit('match:ready-update', {
+        matchId,
+        accepted: guest.accepted,
+        opponentAccepted: host.accepted,
+      });
+    }
+  });
+
+  socket.on('match:decline', ({matchId} = {}) => {
+    cancelPendingMatch(matchId, socket.id, 'declined');
+  });
+
+  socket.on('match:cancel', () => {
+    removeFromQueue(socket.id);
+    socket.emit('match:cancelled');
+  });
+
   socket.on('disconnect', () => {
+    removeFromQueue(socket.id);
+    for (const [mid, pending] of pendingMatches.entries()) {
+      if (pending.players.some(p => p.id === socket.id)) {
+        cancelPendingMatch(mid, socket.id, 'disconnected');
+      }
+    }
     const found=findRoom(socket.id); if(!found) return;
     const {room,player}=found;
     player.disconnected = true;

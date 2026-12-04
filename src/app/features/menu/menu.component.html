@@ -28,6 +28,15 @@
       <span class="btn-arrow">›</span>
     </app-button>
 
+    <app-button variant="primary" [loading]="searching()" (clicked)="findMatch()">
+      <span class="btn-icon">⚡</span>
+      <span class="btn-col">
+        <span class="btn-label">{{ 'lobby.quickMatchTitle' | t }}</span>
+        <span class="btn-hint">{{ 'lobby.quickMatchDesc' | t }}</span>
+      </span>
+      <span class="btn-arrow">›</span>
+    </app-button>
+
     <app-button variant="secondary" (clicked)="goFriend()">
       <span class="btn-icon">🎮</span>
       <span class="btn-col">
@@ -75,6 +84,62 @@
         </span>
         <span class="lvl-arrow">›</span>
       </button>
+    </div>
+  </div>
+</app-modal>
+
+<!-- ── Match Searching Radar Modal ─────────────────────── -->
+<app-modal
+  [visible]="searching()"
+  [title]="'lobby.searchingTitle' | t"
+  (closed)="cancelSearch()">
+  <div class="search-modal">
+    <div class="radar-wrap" aria-hidden="true">
+      <span class="radar-ring r1"></span>
+      <span class="radar-ring r2"></span>
+      <span class="radar-core">⚡</span>
+    </div>
+    <p class="search-sub">{{ 'lobby.searchingSub' | t }}</p>
+    <div class="search-timer">{{ elapsedText() }}</div>
+    <app-button variant="danger" style="width:100%" (clicked)="cancelSearch()">
+      {{ 'lobby.cancelSearch' | t }}
+    </app-button>
+  </div>
+</app-modal>
+
+<!-- ── Match Found Ready-Check Modal ───────────────────── -->
+<app-modal
+  [visible]="!!pendingMatch()"
+  [title]="'match.foundTitle' | t"
+  (closed)="declineMatchedGame()">
+  <div class="ready-modal" *ngIf="pendingMatch() as pm">
+    <div class="ready-badge" aria-hidden="true">⚔️</div>
+    <p class="ready-opp">{{ 'match.vsOpponent' | t:{ name: pm.opponent } }}</p>
+
+    <div class="ready-meta">
+      <span class="ready-mark-pill">
+        {{ 'match.yourMark' | t }}:
+        <b [class.x-color]="pm.myMark === 'X'" [class.o-color]="pm.myMark === 'O'">{{ pm.myMark }}</b>
+      </span>
+      <span class="ready-countdown">{{ readySec() }}s</span>
+    </div>
+
+    <div class="ready-status-row">
+      <span class="ready-pill" [class.is-ready]="pm.accepted">
+        {{ 'common.you' | t }}: {{ (pm.accepted ? 'match.ready' : 'match.waiting') | t }}
+      </span>
+      <span class="ready-pill" [class.is-ready]="pm.opponentAccepted">
+        {{ pm.opponent }}: {{ (pm.opponentAccepted ? 'match.ready' : 'match.waiting') | t }}
+      </span>
+    </div>
+
+    <div class="ready-actions">
+      <app-button variant="ghost" (clicked)="declineMatchedGame()">
+        {{ 'match.decline' | t }}
+      </app-button>
+      <app-button variant="primary" [loading]="pm.accepted" (clicked)="enterMatchedGame()">
+        {{ (pm.accepted ? 'match.waitingReady' : 'match.enterGame') | t }}
+      </app-button>
     </div>
   </div>
 </app-modal>

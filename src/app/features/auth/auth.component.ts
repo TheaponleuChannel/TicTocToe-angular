@@ -1,7 +1,7 @@
 import { Component, OnInit, inject } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
-import { Router } from '@angular/router';
+import { ActivatedRoute, Router } from '@angular/router';
 import { GameService } from '../../services/game.service';
 import { ToastService } from '../../services/toast.service';
 import { TranslationService } from '../../services/translation.service';
@@ -35,7 +35,8 @@ export class AuthComponent implements OnInit {
   private game  = inject(GameService);
   private toast = inject(ToastService);
   private router = inject(Router);
-  private i18n  = inject(TranslationService);
+  private route  = inject(ActivatedRoute);
+  private i18n   = inject(TranslationService);
   name = '';
 
   ngOnInit(): void {
@@ -49,7 +50,11 @@ export class AuthComponent implements OnInit {
       return;
     }
     this.game.saveNickname(n);
-    this.router.navigate(['/lobby']);
+    if (this.route.snapshot.queryParamMap.get('next') === 'match') {
+      this.router.navigate(['/menu'], { queryParams: { autoMatch: '1' } });
+    } else {
+      this.router.navigate(['/lobby']);
+    }
   }
 
   back(): void {

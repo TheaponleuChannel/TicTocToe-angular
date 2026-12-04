@@ -224,7 +224,15 @@ export class GameComponent implements OnInit, OnDestroy {
   onPlayAgain(): void {
     const s = this.store.state();
     if (s.mode === 'ai') {
-      this.game.resetBoard();
+      const nextFirst: 'X' | 'O' = s.winner === 'X'
+        ? 'O'
+        : s.winner === 'O'
+          ? 'X'
+          : s.myMark;
+      this.game.resetBoard(false, nextFirst);
+      if (nextFirst !== s.myMark) {
+        this.boardComp?.triggerAIMove();
+      }
     } else if (s.mode === 'mp' && s.room.code) {
       this.resultOverlay?.setWaiting(true);
       this.socket.requestRematch(s.room.code);

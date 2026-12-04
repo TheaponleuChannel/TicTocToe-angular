@@ -228,13 +228,13 @@ export class GameService {
     this.router.navigate(['/game']);
   }
 
-  resetBoard(keepSize = false): void {
+  resetBoard(keepSize = false, firstTurn: 'X' | 'O' = 'X'): void {
     const s    = this.store.state();
     const size = keepSize ? s.gridSize : GRID_START;
     this.store.patch({
       gridSize:    size,
       cells:       this.store.buildCells(size),
-      currentTurn: 'X',
+      currentTurn: firstTurn,
       gameActive:  true,
       winner:      null,
       winCombo:    [],
