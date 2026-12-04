@@ -1,5 +1,5 @@
 import {
-  Component, OnDestroy, inject, computed, TrackByFunction,
+  Component, OnInit, OnDestroy, inject, computed, TrackByFunction,
   ChangeDetectionStrategy, HostListener, signal
 } from '@angular/core';
 import { CommonModule } from '@angular/common';
@@ -21,7 +21,7 @@ import { TranslatePipe } from '../../../../shared/pipes/translate.pipe';
   templateUrl: './board.component.html',
   styleUrls:   ['./board.component.scss'],
 })
-export class BoardComponent implements OnDestroy {
+export class BoardComponent implements OnInit, OnDestroy {
   private store  = inject(GameStore);
   private game   = inject(GameService);
   private socket = inject(SocketService);
@@ -70,6 +70,15 @@ export class BoardComponent implements OnDestroy {
     this.viewport.set(this.getViewport());
   }
 
+  ngOnInit(): void {
+    // If the user refreshed while it was the AI's turn, resume AI move automatically
+    const s = this.store.state();
+    const aiMark = s.myMark === 'X' ? 'O' : 'X';
+    if (s.mode === 'ai' && s.gameActive && !s.winner && !s.expanding && s.currentTurn === aiMark) {
+      this.scheduleAIMove();
+    }
+  }
+
   ngOnDestroy(): void {
     if (this.aiTimer) clearTimeout(this.aiTimer);
   }
@@ -86,8 +95,9 @@ export class BoardComponent implements OnDestroy {
     if (!s.gameActive || s.expanding || s.winner || cell.mark) return;
 
     if (s.mode === 'ai') {
-      if (s.currentTurn !== 'X') return;
-      this.sound.playPlace('X');
+      if (s.currentTurn !== s.myMark) return;
+      const aiMark: 'X' | 'O' = s.myMark === 'X' ? 'O' : 'X';
+      this.sound.playPlace(s.myMark);
       const result = this.game.placeMarkLocal(cell.index, () => {
         this.sound.playExpand();
         this.toast.show(this.i18n.t('toast.gridExpanded', { size: this.store.gridSize() }), 'warning', 3200);
@@ -99,7 +109,7 @@ export class BoardComponent implements OnDestroy {
       }
       // Trigger AI move after brief delay if not expanding
       const st = this.store.state();
-      if (st.gameActive && !st.expanding && st.currentTurn === 'O') {
+      if (st.gameActive && !st.expanding && st.currentTurn === aiMark) {
         this.scheduleAIMove();
       }
 
@@ -108,9 +118,19 @@ export class BoardComponent implements OnDestroy {
         this.toast.show(this.i18n.t('game.waitOpponent'), 'warning');
         return;
       }
+      if (!this.socket.isAvailable()) {
+        if (s.room.code) {
+          this.socket.rejoinRoom(s.room.code, s.nickname || this.game.loadNickname());
+        }
+        return;
+      }
       this.sound.playPlace(s.currentTurn);
       if (s.room.code) this.socket.sendMove(s.room.code, cell.index);
     }
+  }
+
+  triggerAIMove(): void {
+    this.scheduleAIMove();
   }
 
   private scheduleAIMove(): void {
@@ -120,11 +140,12 @@ export class BoardComponent implements OnDestroy {
 
   private doAIMove(): void {
     const s = this.store.state();
-    if (!s.gameActive || s.expanding || s.mode !== 'ai' || s.currentTurn !== 'O') return;
+    const aiMark: 'X' | 'O' = s.myMark === 'X' ? 'O' : 'X';
+    if (!s.gameActive || s.expanding || s.mode !== 'ai' || s.currentTurn !== aiMark) return;
     const board = this.store.boardFlat();
-    const idx   = this.game.getBestMove([...board], s.gridSize, 'O');
+    const idx   = this.game.getBestMove([...board], s.gridSize, aiMark);
     if (idx === -1) return;
-    this.sound.playPlace('O');
+    this.sound.playPlace(aiMark);
     const result = this.game.placeMarkLocal(idx, () => {
       this.sound.playExpand();
       this.toast.show(this.i18n.t('toast.gridExpanded', { size: this.store.gridSize() }), 'warning', 3200);

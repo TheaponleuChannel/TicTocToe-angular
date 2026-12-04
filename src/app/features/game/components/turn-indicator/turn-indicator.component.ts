@@ -39,7 +39,7 @@ export class TurnIndicatorComponent {
         ? this.i18n.t('game.yourTurn')
         : this.i18n.t('game.opponentTurn', { name: this.store.turnPlayerName() });
     }
-    return s.currentTurn === 'X'
+    return s.currentTurn === s.myMark
       ? this.i18n.t('game.yourTurn')
       : this.i18n.t('game.aiThinking');
   }

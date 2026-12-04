@@ -97,6 +97,18 @@ const TRANSLATIONS: Record<Lang, Record<string, string>> = {
     'game.sendSticker': 'Send sticker',
     'game.sendMessage': 'Send message',
     'game.typeMessage': 'Type a message...',
+    'game.exitTitle': 'Leave Game?',
+    'game.exitMessageAi': 'Are you sure you want to exit? Your current match progress will be lost.',
+    'game.exitMessageMp': 'Are you sure you want to leave? You will disconnect from the current online room.',
+    'game.exitCancel': 'Stay',
+    'game.exitConfirm': 'Exit Game',
+    'game.opponentLeftTitle': 'Opponent Disconnected',
+    'game.opponentLeftMsg': 'Your opponent left the match. Would you like to continue this board against AI?',
+    'game.continueAi': 'Continue vs AI',
+    'game.reconnectingTitle': 'Opponent Reconnecting…',
+    'game.reconnectingSub': 'Waiting for {{name}} to reconnect. Play will resume automatically.',
+    'game.reconnectingTime': 'Waiting ({{sec}}s)',
+    'toast.continuedAi': '🤖 AI took over — continue playing!',
 
     // Quick Chat Presets
     'chat.q1': 'Well played!',
@@ -130,6 +142,9 @@ const TRANSLATIONS: Record<Lang, Record<string, string>> = {
     'toast.roomUnavailable': 'Room is no longer available',
     'toast.notYourTurn': 'Not your turn',
     'toast.invalidMove': 'Invalid move',
+    'toast.rejoined': '⚡ Reconnected to match!',
+    'toast.opponentRejoined': '⚡ {{name}} reconnected!',
+    'toast.sessionExpired': 'Previous room session expired',
 
     // Guide
     'guide.title': 'HOW TO PLAY',
@@ -264,6 +279,18 @@ const TRANSLATIONS: Record<Lang, Record<string, string>> = {
     'game.sendSticker': 'ផ្ញើស្ទីគ័រ',
     'game.sendMessage': 'ផ្ញើសារ',
     'game.typeMessage': 'សរសេរសារ...',
+    'game.exitTitle': 'ចាកចេញពីការប្រកួត?',
+    'game.exitMessageAi': 'តើអ្នកពិតជាចង់ចាកចេញមែនទេ? ដំណើរការប្រកួតបច្ចុប្បន្នរបស់អ្នកនឹងត្រូវបាត់បង់។',
+    'game.exitMessageMp': 'តើអ្នកពិតជាចង់ចាកចេញមែនទេ? អ្នកនឹងផ្តាច់ចេញពីបន្ទប់លេងអនឡាញនេះ។',
+    'game.exitCancel': 'បន្តលេង',
+    'game.exitConfirm': 'ចាកចេញ',
+    'game.opponentLeftTitle': 'ដៃគូបានផ្តាច់ការតភ្ជាប់',
+    'game.opponentLeftMsg': 'ដៃគូរបស់អ្នកបានចាកចេញពីការប្រកួត។ តើអ្នកចង់បន្តលេងក្រឡានេះជាមួយ AI ទេ?',
+    'game.continueAi': 'បន្តលេងជាមួយ AI',
+    'game.reconnectingTitle': 'ដៃគូកំពុងតភ្ជាប់ឡើងវិញ…',
+    'game.reconnectingSub': 'កំពុងរង់ចាំ {{name}} តភ្ជាប់មកវិញ។ ការប្រកួតនឹងបន្តដោយស្វ័យប្រវត្តិ។',
+    'game.reconnectingTime': 'កំពុងរង់ចាំ ({{sec}} វិនាទី)',
+    'toast.continuedAi': '🤖 AI បានជំនួសដៃគូ — បន្តលេងបាន!',
 
     // Quick Chat Presets
     'chat.q1': 'លេងល្អណាស់!',
@@ -297,6 +324,9 @@ const TRANSLATIONS: Record<Lang, Record<string, string>> = {
     'toast.roomUnavailable': 'បន្ទប់នេះមិនអាចចូលបានទេ',
     'toast.notYourTurn': 'មិនមែនវេនរបស់អ្នកទេ',
     'toast.invalidMove': 'ការដាក់មិនត្រឹមត្រូវ',
+    'toast.rejoined': '⚡ បានតភ្ជាប់ទៅការប្រកួតវិញ!',
+    'toast.opponentRejoined': '⚡ {{name}} បានតភ្ជាប់វិញហើយ!',
+    'toast.sessionExpired': 'បន្ទប់លេងមុនបានផុតកំណត់ហើយ',
 
     // Guide
     'guide.title': 'របៀបលេង',

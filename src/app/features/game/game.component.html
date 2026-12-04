@@ -5,7 +5,7 @@
 
   <!-- ── Top bar ───────────────────────────────────────── -->
   <div class="game-topbar">
-    <button class="btn-back" type="button" (click)="goMenu()">‹ {{ 'common.menu' | t }}</button>
+    <button class="btn-back" type="button" (click)="requestExit()">‹ {{ 'common.menu' | t }}</button>
 
     <app-badge [color]="mode() === 'mp' ? 'o' : 'x'">
       {{ (mode() === 'mp' ? 'game.modeOnline' : 'game.modeAi') | t }}
@@ -98,3 +98,58 @@
   (playAgain)="onPlayAgain()"
   (menu)="goMenu()">
 </app-result-overlay>
+
+<!-- ── Exit confirmation dialog while playing ────────── -->
+<app-modal
+  [visible]="showExitConfirm"
+  [title]="'game.exitTitle' | t"
+  (closed)="cancelExit()">
+  <div class="exit-dialog">
+    <p class="exit-message">
+      {{ (mode() === 'mp' ? 'game.exitMessageMp' : 'game.exitMessageAi') | t }}
+    </p>
+    <div class="exit-actions">
+      <app-button variant="ghost" (clicked)="cancelExit()">
+        {{ 'game.exitCancel' | t }}
+      </app-button>
+      <app-button variant="danger" (clicked)="confirmExit()">
+        {{ 'game.exitConfirm' | t }}
+      </app-button>
+    </div>
+  </div>
+</app-modal>
+
+<!-- ── Opponent reconnecting loader overlay ──────────── -->
+<div class="reconnect-overlay" *ngIf="opponentReconnecting() as rec" role="status" aria-live="polite">
+  <div class="reconnect-card">
+    <div class="reconnect-spinner" aria-hidden="true"></div>
+    <h3 class="reconnect-title">{{ 'game.reconnectingTitle' | t }}</h3>
+    <p class="reconnect-sub">
+      {{ 'game.reconnectingSub' | t:{ name: rec.nickname || ('common.guest' | t) } }}
+    </p>
+    <div class="reconnect-timer">
+      {{ 'game.reconnectingTime' | t:{ sec: reconnectSeconds() } }}
+    </div>
+    <app-button variant="ghost" (clicked)="requestExit()">
+      {{ 'common.leave' | t }}
+    </app-button>
+  </div>
+</div>
+
+<!-- ── Opponent disconnected dialog (Continue vs AI) ─── -->
+<app-modal
+  [visible]="showOpponentLeftModal"
+  [title]="'game.opponentLeftTitle' | t"
+  (closed)="continueVsAi()">
+  <div class="exit-dialog">
+    <p class="exit-message">{{ 'game.opponentLeftMsg' | t }}</p>
+    <div class="exit-actions">
+      <app-button variant="ghost" (clicked)="goMenu()">
+        {{ 'common.mainMenu' | t }}
+      </app-button>
+      <app-button variant="primary" (clicked)="continueVsAi()">
+        {{ 'game.continueAi' | t }}
+      </app-button>
+    </div>
+  </div>
+</app-modal>

@@ -1,4 +1,4 @@
-import { Component, OnDestroy, inject } from '@angular/core';
+import { Component, OnInit, OnDestroy, inject } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { Router } from '@angular/router';
 import { GameStore } from '../../store/game.store';
@@ -14,7 +14,7 @@ import { TranslatePipe } from '../../shared/pipes/translate.pipe';
   templateUrl: './waiting.component.html',
   styleUrls: ['./waiting.component.scss'],
 })
-export class WaitingComponent implements OnDestroy {
+export class WaitingComponent implements OnInit, OnDestroy {
   private store  = inject(GameStore);
   private socket = inject(SocketService);
   private toast  = inject(ToastService);
@@ -25,6 +25,13 @@ export class WaitingComponent implements OnDestroy {
   readonly connected = this.store.connected;
   copied = false;
   private copyTimer: ReturnType<typeof setTimeout> | null = null;
+
+  ngOnInit(): void {
+    const code = this.store.room().code;
+    if (code && !this.socket.isAvailable()) {
+      this.socket.rejoinRoom(code, this.store.nickname());
+    }
+  }
 
   ngOnDestroy(): void {
     if (this.copyTimer) clearTimeout(this.copyTimer);

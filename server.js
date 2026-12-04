@@ -8,10 +8,11 @@ const path = require('path');
 const fs   = require('fs');
 const { Server } = require('socket.io');
 
-const PORT       = process.env.PORT || 3000;
-const WIN_LENGTH = 5;
-const GRID_START = 12;
-const MAX_GRID   = 48;
+const PORT              = process.env.PORT || 3000;
+const WIN_LENGTH        = 5;
+const GRID_START        = 12;
+const MAX_GRID          = 48;
+const DISCONNECT_GRACE  = 30000;
 const CLIENT_ORIGINS = (process.env.CLIENT_ORIGIN ||
   'https://tictoctoe-angular.vercel.app,http://localhost:4200')
   .split(',')
@@ -110,24 +111,48 @@ const io = new Server(httpServer, {
 io.on('connection', socket => {
   console.log(`[+] ${socket.id}`);
 
-  socket.on('room:create', ({nickname}) => {
+  socket.on('room:create', ({nickname, playerId}) => {
     if (!nickname) return;
     const code = generateCode();
     rooms.set(code, {
-      code, players:[{id:socket.id,nickname:nickname.trim().slice(0,16),mark:'X'}],
-      board:Array(GRID_START*GRID_START).fill(null), turn:'X',
-      status:'waiting', scores:{X:0,O:0,draw:0}, gridSize:GRID_START, rematch:new Set()
+      code,
+      players:[{
+        id: socket.id,
+        playerId: playerId || socket.id,
+        nickname: nickname.trim().slice(0,16),
+        mark: 'X',
+        disconnected: false,
+        disconnectTimer: null,
+      }],
+      board: Array(GRID_START*GRID_START).fill(null),
+      turn: 'X',
+      status: 'waiting',
+      scores: {X:0,O:0,draw:0},
+      gridSize: GRID_START,
+      rematch: new Set(),
+      lastMoveIndex: null,
+      lastResult: null,
     });
     socket.join(code);
     socket.emit('room:created',{room:view(rooms.get(code))});
     console.log(`[Room ${code}] created by ${nickname}`);
   });
 
-  socket.on('room:join', ({nickname,code}) => {
+  socket.on('room:join', ({nickname, code, playerId}) => {
     const room = rooms.get(code);
     if (!room)                   { socket.emit('room:error',{code:'ROOM_NOT_FOUND', message:'Room not found'}); return; }
     if (room.status!=='waiting') { socket.emit('room:error',{code:'ROOM_UNAVAILABLE', message:'Room not available'}); return; }
-    room.players.push({id:socket.id,nickname:nickname.trim().slice(0,16),mark:'O'});
+    const guestPlayerId = (playerId && !room.players.some(p => p.playerId === playerId))
+      ? playerId
+      : `${socket.id}_${Date.now()}`;
+    room.players.push({
+      id: socket.id,
+      playerId: guestPlayerId,
+      nickname: nickname.trim().slice(0,16),
+      mark: 'O',
+      disconnected: false,
+      disconnectTimer: null,
+    });
     room.status='playing';
     socket.join(code);
     socket.emit('room:joined',{room:view(room)});
@@ -135,17 +160,61 @@ io.on('connection', socket => {
     console.log(`[Room ${code}] ${nickname} joined`);
   });
 
+  socket.on('room:rejoin', ({code, playerId, nickname, mark}) => {
+    const room = rooms.get(code);
+    if (!room) {
+      socket.emit('room:rejoin-failed', {code:'ROOM_NOT_FOUND'});
+      return;
+    }
+    // Always respect mark first so a duplicated browser tab can never hijack the other player's seat
+    const player =
+      (mark && playerId ? room.players.find(p => p.mark === mark && p.playerId === playerId) : null) ||
+      (mark ? room.players.find(p => p.mark === mark && p.disconnected) : null) ||
+      (playerId ? room.players.find(p => p.playerId === playerId && p.disconnected) : null) ||
+      (mark ? room.players.find(p => p.mark === mark) : null) ||
+      (playerId ? room.players.find(p => p.playerId === playerId) : null) ||
+      (nickname ? room.players.find(p => p.disconnected && p.nickname === nickname.trim().slice(0,16)) : null);
+    if (!player) {
+      socket.emit('room:rejoin-failed', {code:'PLAYER_NOT_FOUND'});
+      return;
+    }
+    if (player.disconnectTimer) {
+      clearTimeout(player.disconnectTimer);
+      player.disconnectTimer = null;
+    }
+    player.id = socket.id;
+    player.disconnected = false;
+    socket.join(code);
+    socket.emit('room:rejoined', {
+      room: view(room),
+      myMark: player.mark,
+      role: player.mark === 'X' ? 'host' : 'guest',
+      lastMoveIndex: room.lastMoveIndex,
+      result: room.lastResult,
+    });
+    socket.to(code).emit('room:opponent-rejoined', {
+      nickname: player.nickname,
+      room: view(room),
+    });
+    console.log(`[Room ${code}] ${player.nickname} (${player.mark}) rejoined`);
+  });
+
   socket.on('game:move', ({code,index}) => {
-    const room = rooms.get(code); if(!room||room.status!=='playing') return;
-    const player = room.players.find(p=>p.id===socket.id); if(!player) return;
+    const room = rooms.get(code);
+    if (!room) { socket.emit('room:error',{code:'ROOM_NOT_FOUND', message:'Room not found'}); return; }
+    if (room.status!=='playing') return;
+    const player = room.players.find(p=>p.id===socket.id);
+    if (!player) { socket.emit('room:error',{code:'ROOM_UNAVAILABLE', message:'Reconnecting to room...'}); return; }
     if (player.mark!==room.turn) { socket.emit('room:error',{code:'NOT_YOUR_TURN', message:"Not your turn"}); return; }
     if (index<0||index>=room.board.length||room.board[index]!==null) { socket.emit('room:error',{code:'INVALID_MOVE', message:'Invalid move'}); return; }
 
     room.board[index]=player.mark;
+    room.lastMoveIndex=index;
     const result = checkResult(room.board, room.gridSize, room.gridSize >= MAX_GRID);
 
     if (result) {
       room.status='done';
+      room.lastResult=result;
       if (result.winner==='draw') room.scores.draw++;
       else room.scores[result.winner]++;
       io.to(code).emit('game:move',{board:room.board,turn:room.turn,result,scores:room.scores,index,mark:player.mark});
@@ -159,7 +228,7 @@ io.on('connection', socket => {
         room.board.forEach((m,i)=>{
           if(m){ const r=Math.floor(i/oldSize),c=i%oldSize; newBoard[(r+offset)*newSize+(c+offset)]=m; }
         });
-        room.board=newBoard; room.gridSize=newSize;
+        room.board=newBoard; room.gridSize=newSize; room.lastMoveIndex=null;
         room.turn=room.turn==='X'?'O':'X';
         io.to(code).emit('game:expand',{gridSize:newSize,board:newBoard,turn:room.turn});
         console.log(`[Room ${code}] grid expanded to ${newSize}x${newSize}`);
@@ -186,10 +255,12 @@ io.on('connection', socket => {
 
   socket.on('game:rematch', ({code}) => {
     const room=rooms.get(code); if(!room) return;
-    room.rematch.add(socket.id);
+    const player=room.players.find(p=>p.id===socket.id); if(!player) return;
+    room.rematch.add(player.playerId);
     if (room.rematch.size===2) {
       room.board=Array(GRID_START*GRID_START).fill(null);
-      room.turn='X'; room.status='playing'; room.gridSize=GRID_START; room.rematch.clear();
+      room.turn='X'; room.status='playing'; room.gridSize=GRID_START;
+      room.lastMoveIndex=null; room.lastResult=null; room.rematch.clear();
       io.to(code).emit('game:rematch',{room:view(room)});
     } else {
       socket.emit('game:rematch-waiting',{message:'Waiting for opponent...'});
@@ -200,6 +271,7 @@ io.on('connection', socket => {
   socket.on('room:leave', ({code}) => {
     const room=rooms.get(code); if(!room) return;
     const player=room.players.find(p=>p.id===socket.id); if(!player) return;
+    if (player.disconnectTimer) clearTimeout(player.disconnectTimer);
     room.players=room.players.filter(p=>p.id!==socket.id);
     socket.leave(code);
     socket.to(code).emit('room:opponent-left',{nickname:player.nickname, reason:'left', message:`${player.nickname} left the game`});
@@ -210,11 +282,22 @@ io.on('connection', socket => {
   socket.on('disconnect', () => {
     const found=findRoom(socket.id); if(!found) return;
     const {room,player}=found;
-    room.players=room.players.filter(p=>p.id!==socket.id);
-    socket.to(room.code).emit('room:opponent-left',{nickname:player.nickname, reason:'disconnected', message:`${player.nickname} disconnected`});
-    if(room.players.length===0) rooms.delete(room.code);
-    else { room.status='waiting'; room.rematch.clear(); }
-    console.log(`[-] ${socket.id} (${player.nickname})`);
+    player.disconnected = true;
+    console.log(`[~] ${socket.id} (${player.nickname}) disconnected — waiting ${DISCONNECT_GRACE/1000}s for rejoin`);
+    if (room.status === 'playing' || room.status === 'done') {
+      socket.to(room.code).emit('room:opponent-reconnecting', {
+        nickname: player.nickname,
+        graceMs: DISCONNECT_GRACE,
+      });
+    }
+    player.disconnectTimer = setTimeout(() => {
+      if (!player.disconnected) return;
+      room.players = room.players.filter(p => p !== player);
+      io.to(room.code).emit('room:opponent-left',{nickname:player.nickname, reason:'disconnected', message:`${player.nickname} disconnected`});
+      if (room.players.length === 0) rooms.delete(room.code);
+      else { room.status='waiting'; room.rematch.clear(); }
+      console.log(`[-] ${player.nickname} removed from room ${room.code}`);
+    }, DISCONNECT_GRACE);
   });
 });
 

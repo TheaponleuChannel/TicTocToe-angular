@@ -13,6 +13,8 @@ export class SocketService {
   private socketClientLoading: Promise<void> | null = null;
   private connecting: Promise<void> | null = null;
   readonly quickPlayEvent = signal<QuickPlayEvent | null>(null);
+  readonly opponentReconnecting = signal<{ nickname: string; graceMs: number } | null>(null);
+  readonly opponentLeftEvent = signal<{ nickname: string; reason: string } | null>(null);
   readonly lastError = signal<number>(0);
 
   constructor(
@@ -113,6 +115,8 @@ export class SocketService {
     });
 
     s.on('game:start', (d: { room: ServerRoom }) => {
+      this.opponentReconnecting.set(null);
+      this.opponentLeftEvent.set(null);
       const hp     = d.room.players.find(p => p.mark === 'X');
       const gp     = d.room.players.find(p => p.mark === 'O');
       const myMark = this.game.store.state().room.role === 'host' ? 'X' : 'O';
@@ -155,14 +159,78 @@ export class SocketService {
     s.on('game:rematch-requested', () =>
       this.toast.show(this.i18n.t('toast.rematchRequested'), 'success', 4000)
     );
+    s.on('room:opponent-reconnecting', (d: { nickname?: string; graceMs?: number }) => {
+      this.opponentReconnecting.set({
+        nickname: d.nickname || '',
+        graceMs: d.graceMs || 30000,
+      });
+    });
+
     s.on('room:opponent-left', (d: { nickname?: string; reason?: string; message?: string }) => {
+      this.opponentReconnecting.set(null);
       const key = d.reason === 'disconnected' ? 'toast.opponentDisconnected' : 'toast.opponentLeft';
       const msg = d.nickname
         ? this.i18n.t(key, { name: d.nickname })
         : (d.message || this.i18n.t('toast.opponentLeft', { name: '' }));
       this.toast.show(msg, 'warning', 4000);
+      const st = this.game.store.state();
       this.game.store.patch({ gameActive: false });
+      if (st.mode === 'mp' && !st.winner) {
+        this.opponentLeftEvent.set({
+          nickname: d.nickname || '',
+          reason: d.reason || 'disconnected',
+        });
+      }
     });
+    s.on('room:rejoined', (d: {
+      room: ServerRoom;
+      myMark: 'X' | 'O';
+      role: 'host' | 'guest';
+      lastMoveIndex?: number | null;
+      result?: MoveResult | null;
+    }) => {
+      const hp = d.room.players.find(p => p.mark === 'X');
+      const gp = d.room.players.find(p => p.mark === 'O');
+      const size = d.room.gridSize || 12;
+      const winSet = new Set(d.result?.combo ?? []);
+      const cells = this.game.store.buildCells(size);
+      d.room.board.forEach((m, i) => {
+        if (m) cells[i] = { index: i, mark: m, isWinner: winSet.has(i), isNew: false };
+      });
+      this.game.store.patch({
+        mode: d.room.status === 'waiting' ? null : 'mp',
+        room: { code: d.room.code, role: d.role },
+        myMark: d.myMark,
+        p1Name: hp?.nickname || this.i18n.t('common.host'),
+        p2Name: gp?.nickname || this.i18n.t('common.guest'),
+        gridSize: size,
+        cells,
+        currentTurn: d.room.turn,
+        gameActive: d.room.status === 'playing',
+        winner: d.result?.winner ?? null,
+        winCombo: d.result?.combo ?? [],
+        expanding: false,
+        scores: { p1: d.room.scores.X, draw: d.room.scores.draw, p2: d.room.scores.O },
+        lastMoveIndex: typeof d.lastMoveIndex === 'number' ? d.lastMoveIndex : null,
+      });
+      this.toast.show(this.i18n.t('toast.rejoined'), 'success');
+    });
+
+    s.on('room:opponent-rejoined', (d: { nickname?: string; room: ServerRoom }) => {
+      this.opponentReconnecting.set(null);
+      this.opponentLeftEvent.set(null);
+      this.game.store.patch({ gameActive: d.room.status === 'playing' });
+      if (d.nickname) {
+        this.toast.show(this.i18n.t('toast.opponentRejoined', { name: d.nickname }), 'success', 2500);
+      }
+    });
+
+    s.on('room:rejoin-failed', () => {
+      this.game.store.patch({ room: { code: null, role: null }, mode: null, gameActive: false });
+      this.toast.show(this.i18n.t('toast.sessionExpired'), 'warning', 4000);
+      this.router.navigate(['/menu']);
+    });
+
     s.on('room:error', (d: { code?: string; message?: string }) => {
       this.lastError.set(Date.now());
       const msg = this.translateServerError(d);
@@ -185,7 +253,7 @@ export class SocketService {
   async createRoom(nickname: string): Promise<boolean> {
     try {
       await this.connect();
-      this.socket.emit('room:create', { nickname });
+      this.socket.emit('room:create', { nickname, playerId: this.game.store.playerId });
       return true;
     } catch {
       this.toast.show(this.i18n.t('toast.connectError'), 'error', 5000);
@@ -196,7 +264,27 @@ export class SocketService {
   async joinRoom(nickname: string, code: string): Promise<boolean> {
     try {
       await this.connect();
-      this.socket.emit('room:join', { nickname, code: code.toUpperCase().trim() });
+      this.socket.emit('room:join', {
+        nickname,
+        code: code.toUpperCase().trim(),
+        playerId: this.game.store.playerId,
+      });
+      return true;
+    } catch {
+      this.toast.show(this.i18n.t('toast.connectError'), 'error', 5000);
+      return false;
+    }
+  }
+
+  async rejoinRoom(code: string, nickname: string): Promise<boolean> {
+    try {
+      await this.connect();
+      this.socket.emit('room:rejoin', {
+        code: code.toUpperCase().trim(),
+        nickname,
+        playerId: this.game.store.playerId,
+        mark: this.game.store.myMark(),
+      });
       return true;
     } catch {
       this.toast.show(this.i18n.t('toast.connectError'), 'error', 5000);
@@ -209,5 +297,9 @@ export class SocketService {
     this.socket?.emit('quick:play', { code, kind, content });
   }
   requestRematch(code: string): void           { this.socket?.emit('game:rematch', { code }); }
-  leaveRoom(code: string): void                { this.socket?.emit('room:leave', { code }); }
+  leaveRoom(code: string): void {
+    this.opponentReconnecting.set(null);
+    this.opponentLeftEvent.set(null);
+    this.socket?.emit('room:leave', { code });
+  }
 }
