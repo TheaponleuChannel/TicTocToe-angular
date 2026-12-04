@@ -59,6 +59,7 @@ export class GameComponent implements OnInit, OnDestroy {
   readonly connected = this.store.connected;
   readonly opponentReconnecting = this.socket.opponentReconnecting;
   soundOn            = this.sound.enabled;
+  voiceChatOn        = true;
   activeQuickPanel: QuickPlayKind | null = null;
   customMessage = '';
   myLastMessage = signal<string | null>(null);
@@ -142,11 +143,17 @@ export class GameComponent implements OnInit, OnDestroy {
     this.activeQuickPanel = null;
   }
 
+  toggleVoiceChat(): void {
+    this.voiceChatOn = !this.voiceChatOn;
+  }
+
   sendPresetMessage(key: string): void {
     const message = this.i18n.t(key);
     const s = this.store.state();
     if (s.mode !== 'mp' || !s.room.code || !this.socket.isAvailable()) return;
-    this.socket.sendQuickPlay(s.room.code, 'message', message);
+    const lang = this.i18n.lang();
+    this.socket.sendQuickPlay(s.room.code, 'message', message, this.voiceChatOn, lang);
+    if (this.voiceChatOn) this.sound.speak(message, lang);
     this.showMyMessage(message);
     this.activeQuickPanel = null;
   }
@@ -156,7 +163,9 @@ export class GameComponent implements OnInit, OnDestroy {
     if (!message) return;
     const s = this.store.state();
     if (s.mode !== 'mp' || !s.room.code || !this.socket.isAvailable()) return;
-    this.socket.sendQuickPlay(s.room.code, 'message', message);
+    const lang = this.i18n.lang();
+    this.socket.sendQuickPlay(s.room.code, 'message', message, this.voiceChatOn, lang);
+    if (this.voiceChatOn) this.sound.speak(message, lang);
     this.showMyMessage(message);
     this.customMessage = '';
     this.activeQuickPanel = null;

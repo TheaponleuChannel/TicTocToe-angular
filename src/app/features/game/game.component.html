@@ -73,6 +73,16 @@
     </div>
 
     <div class="quick-popover message-popover" *ngIf="activeQuickPanel === 'message'">
+      <div class="voice-toggle-row">
+        <button
+          type="button"
+          class="voice-toggle-btn"
+          [class.active]="voiceChatOn"
+          (click)="toggleVoiceChat()">
+          <span>{{ voiceChatOn ? '🗣️' : '🔇' }}</span>
+          <span>{{ (voiceChatOn ? 'game.voiceOn' : 'game.voiceOff') | t }}</span>
+        </button>
+      </div>
       <div class="message-list">
         <button
           *ngFor="let key of quickMessageKeys"

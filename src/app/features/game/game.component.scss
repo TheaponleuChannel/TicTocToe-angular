@@ -80,6 +80,34 @@ app-board { width: 100%; display: flex; justify-content: center; flex: 1 1 auto;
   max-height: min(370px, 56dvh);
   overflow: hidden;
 }
+.voice-toggle-row {
+  display: flex;
+  justify-content: flex-end;
+  padding-bottom: .25rem;
+  border-bottom: 1px solid rgba(0, 220, 255, .14);
+  flex-shrink: 0;
+}
+.voice-toggle-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: .38rem;
+  padding: .26rem .68rem;
+  border-radius: 999px;
+  border: 1px solid var(--border);
+  background: rgba(255, 255, 255, .04);
+  color: var(--dim);
+  font-family: var(--font-body);
+  font-size: .78rem;
+  font-weight: 700;
+  cursor: pointer;
+  transition: all .2s;
+}
+.voice-toggle-btn.active {
+  color: var(--x-color);
+  border-color: rgba(0, 220, 255, .55);
+  background: rgba(0, 220, 255, .12);
+  box-shadow: 0 0 12px rgba(0, 220, 255, .2);
+}
 .message-list {
   display: flex;
   flex-direction: column;

@@ -325,7 +325,7 @@ io.on('connection', socket => {
     }
   });
 
-  socket.on('quick:play', ({code,kind,content}) => {
+  socket.on('quick:play', ({code, kind, content, voice, lang}) => {
     const room=rooms.get(code); if(!room) return;
     const player=room.players.find(p=>p.id===socket.id); if(!player) return;
     const clean = String(content || '').trim().slice(0,80);
@@ -335,7 +335,9 @@ io.on('connection', socket => {
       kind,
       content: clean,
       from: player.nickname,
-      mark: player.mark
+      mark: player.mark,
+      voice: voice !== false,
+      lang: lang === 'km' ? 'km' : 'en',
     });
   });
 

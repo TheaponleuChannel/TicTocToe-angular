@@ -319,7 +319,14 @@ export class SocketService {
       this.toast.show('⚠ ' + msg, 'error');
       this.sound.playError();
     });
-    s.on('quick:play', (d: QuickPlayEvent) => this.quickPlayEvent.set(d));
+    s.on('quick:play', (d: QuickPlayEvent) => {
+      this.quickPlayEvent.set(d);
+      if (d.kind === 'message' && d.voice !== false) {
+        this.sound.speak(d.content, d.lang);
+      } else {
+        this.sound.playChatPop();
+      }
+    });
   }
 
   private translateServerError(d: { code?: string; message?: string }): string {
@@ -419,8 +426,14 @@ export class SocketService {
   }
 
   sendMove(code: string, index: number): void { this.socket?.emit('game:move', { code, index }); }
-  sendQuickPlay(code: string, kind: 'sticker' | 'message', content: string): void {
-    this.socket?.emit('quick:play', { code, kind, content });
+  sendQuickPlay(
+    code: string,
+    kind: 'sticker' | 'message',
+    content: string,
+    voice = true,
+    lang: 'en' | 'km' = 'en',
+  ): void {
+    this.socket?.emit('quick:play', { code, kind, content, voice, lang });
   }
   requestRematch(code: string): void           { this.socket?.emit('game:rematch', { code }); }
   leaveRoom(code: string): void {

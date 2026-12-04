@@ -24,6 +24,8 @@ export interface QuickPlayEvent {
   content: string;
   from:    string;
   mark:    'X' | 'O';
+  voice?:  boolean;
+  lang?:   'en' | 'km';
 }
 
 export interface GameState {
