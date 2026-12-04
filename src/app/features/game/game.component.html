@@ -73,13 +73,15 @@
     </div>
 
     <div class="quick-popover message-popover" *ngIf="activeQuickPanel === 'message'">
-      <button
-        *ngFor="let key of quickMessageKeys"
-        class="message-option"
-        type="button"
-        (click)="sendPresetMessage(key)">
-        {{ key | t }}
-      </button>
+      <div class="message-list">
+        <button
+          *ngFor="let key of quickMessageKeys"
+          class="message-option"
+          type="button"
+          (click)="sendPresetMessage(key)">
+          {{ key | t }}
+        </button>
+      </div>
 
       <form class="custom-message" (ngSubmit)="sendCustomMessage()">
         <input
