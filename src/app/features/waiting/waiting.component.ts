@@ -80,7 +80,7 @@ export class WaitingComponent implements OnInit, OnDestroy {
   leave(): void {
     const code = this.store.room().code;
     if (code) this.socket.leaveRoom(code);
-    this.store.patch({ room: { code: null, role: null } });
+    this.store.patch({ room: { code: null, role: null, rejoinToken: null } });
     this.router.navigate(['/lobby']);
   }
 }

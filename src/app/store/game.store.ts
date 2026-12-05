@@ -13,6 +13,7 @@ import { GameState, Cell, Mark, AiDifficulty } from '../models/game.models';
 import { environment } from '../../environments/environment';
 
 const GRID_START    = environment.gridStart;
+const MAX_GRID      = 48;
 const SESSION_KEY   = 'ttt_active_session_v1';
 const PLAYER_ID_KEY = 'ttt_player_id';
 const SESSION_TTL   = 1000 * 60 * 60 * 12; // 12 hours
@@ -150,10 +151,17 @@ export class GameStore {
         return base;
       }
 
-      const size = typeof saved.gridSize === 'number' && saved.gridSize >= GRID_START
+      const size = typeof saved.gridSize === 'number' &&
+        Number.isInteger(saved.gridSize) &&
+        saved.gridSize >= GRID_START &&
+        saved.gridSize <= MAX_GRID
         ? saved.gridSize
         : GRID_START;
-      const winSet = new Set(Array.isArray(saved.winCombo) ? saved.winCombo : []);
+      const winSet = new Set(
+        Array.isArray(saved.winCombo)
+          ? saved.winCombo.filter((n): n is number => typeof n === 'number' && Number.isInteger(n) && n >= 0 && n < size * size)
+          : []
+      );
       const cells = this.buildCells(size);
       if (Array.isArray(saved.board) && saved.board.length === size * size) {
         saved.board.forEach((m, i) => {
@@ -163,25 +171,42 @@ export class GameStore {
         });
       }
 
+      const safeScores = saved.scores &&
+        typeof saved.scores.p1 === 'number' && Number.isFinite(saved.scores.p1) && saved.scores.p1 >= 0 &&
+        typeof saved.scores.draw === 'number' && Number.isFinite(saved.scores.draw) && saved.scores.draw >= 0 &&
+        typeof saved.scores.p2 === 'number' && Number.isFinite(saved.scores.p2) && saved.scores.p2 >= 0
+        ? { p1: Math.floor(saved.scores.p1), draw: Math.floor(saved.scores.draw), p2: Math.floor(saved.scores.p2) }
+        : base.scores;
+
+      const safeRoom = saved.room && typeof saved.room.code === 'string' && /^[A-Z0-9]{6}$/.test(saved.room.code)
+        ? {
+            code: saved.room.code,
+            role: (saved.room.role === 'host' || saved.room.role === 'guest') ? saved.room.role : null,
+            rejoinToken: typeof saved.room.rejoinToken === 'string' ? saved.room.rejoinToken : null,
+          }
+        : base.room;
+
       return {
         ...base,
         screen:        saved.mode ? 'game' : 'waiting',
         mode:          saved.mode ?? null,
         aiDifficulty:  (saved.aiDifficulty === 'easy' || saved.aiDifficulty === 'hard') ? saved.aiDifficulty : 'medium',
-        nickname:      saved.nickname || base.nickname,
+        nickname:      typeof saved.nickname === 'string' ? saved.nickname.slice(0, 16) : base.nickname,
         myMark:        saved.myMark === 'O' ? 'O' : 'X',
         gridSize:      size,
         cells,
         currentTurn:   saved.currentTurn === 'O' ? 'O' : 'X',
         gameActive:    Boolean(saved.gameActive),
-        winner:        saved.winner ?? null,
-        winCombo:      Array.isArray(saved.winCombo) ? saved.winCombo : [],
-        p1Name:        saved.p1Name || base.p1Name,
-        p2Name:        saved.p2Name || base.p2Name,
-        scores:        saved.scores ?? base.scores,
-        room:          saved.room ?? base.room,
+        winner:        (saved.winner === 'X' || saved.winner === 'O' || saved.winner === 'draw') ? saved.winner : null,
+        winCombo:      Array.from(winSet),
+        p1Name:        typeof saved.p1Name === 'string' ? saved.p1Name.slice(0, 16) : base.p1Name,
+        p2Name:        typeof saved.p2Name === 'string' ? saved.p2Name.slice(0, 16) : base.p2Name,
+        scores:        safeScores,
+        room:          safeRoom,
         expanding:     false,
-        lastMoveIndex: typeof saved.lastMoveIndex === 'number' ? saved.lastMoveIndex : null,
+        lastMoveIndex: typeof saved.lastMoveIndex === 'number' && Number.isInteger(saved.lastMoveIndex) && saved.lastMoveIndex >= 0 && saved.lastMoveIndex < size * size
+          ? saved.lastMoveIndex
+          : null,
       };
     } catch {
       this.clearSavedSession();
@@ -189,15 +214,29 @@ export class GameStore {
     }
   }
 
+  private generateSecureId(): string {
+    if (typeof crypto !== 'undefined') {
+      if (typeof crypto.randomUUID === 'function') {
+        return 'p_' + crypto.randomUUID().replace(/-/g, '');
+      }
+      if (typeof crypto.getRandomValues === 'function') {
+        const bytes = new Uint8Array(16);
+        crypto.getRandomValues(bytes);
+        return 'p_' + Array.from(bytes, b => b.toString(16).padStart(2, '0')).join('');
+      }
+    }
+    return 'p_' + Date.now().toString(36) + '_' + Math.random().toString(36).slice(2, 10);
+  }
+
   private loadOrCreatePlayerId(): string {
     try {
       const existing = sessionStorage.getItem(PLAYER_ID_KEY);
-      if (existing && existing.length >= 8) return existing;
-      const id = 'p_' + Math.random().toString(36).slice(2, 10) + Date.now().toString(36);
+      if (existing && /^[A-Za-z0-9_-]{8,64}$/.test(existing)) return existing;
+      const id = this.generateSecureId();
       sessionStorage.setItem(PLAYER_ID_KEY, id);
       return id;
     } catch {
-      return 'p_' + Math.random().toString(36).slice(2, 10);
+      return this.generateSecureId();
     }
   }
 
@@ -224,7 +263,7 @@ export class GameStore {
       p2Name:        'AI',
       scores:        { p1: 0, draw: 0, p2: 0 },
       connected:     false,
-      room:          { code: null, role: null },
+      room:          { code: null, role: null, rejoinToken: null },
       expanding:     false,
       lastMoveIndex: null,
     };

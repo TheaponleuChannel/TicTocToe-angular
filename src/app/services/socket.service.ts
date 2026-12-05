@@ -20,7 +20,6 @@ export interface PendingMatch {
 @Injectable({ providedIn: 'root' })
 export class SocketService {
   private socket: any = null;
-  private socketClientLoading: Promise<void> | null = null;
   private connecting: Promise<void> | null = null;
   readonly quickPlayEvent = signal<QuickPlayEvent | null>(null);
   readonly searchingMatch = signal<boolean>(false);
@@ -42,17 +41,8 @@ export class SocketService {
     if (this.connecting) return this.connecting;
 
     if (typeof (window as any)['io'] === 'undefined') {
-      this.connecting = this.loadSocketClient()
-        .then(() => {
-          this.connecting = null;
-          return this.connect();
-        })
-        .catch(err => {
-          this.connecting = null;
-          this.game.store.patch({ connected: false });
-          throw err;
-        });
-      return this.connecting;
+      this.game.store.patch({ connected: false });
+      return Promise.reject(new Error('Bundled Socket.IO client is not available'));
     }
 
     // Clean up any stale disconnected socket before creating a new one
@@ -95,24 +85,6 @@ export class SocketService {
       console.warn('[Socket]', e);
       throw e;
     });
-  }
-
-  private loadSocketClient(): Promise<void> {
-    if (this.socketClientLoading) return this.socketClientLoading;
-    this.socketClientLoading = new Promise((resolve, reject) => {
-      const script = document.createElement('script');
-      script.src = `${environment.socketUrl}/socket.io/socket.io.js`;
-      script.async = true;
-      script.onload = () => resolve();
-      script.onerror = () => {
-        this.socketClientLoading = null;
-        script.remove();
-        (window as any)._noServer = true;
-        reject(new Error('Socket.IO client failed to load'));
-      };
-      document.head.appendChild(script);
-    });
-    return this.socketClientLoading;
   }
 
   isAvailable(): boolean { return !!this.socket?.connected; }
@@ -168,14 +140,14 @@ export class SocketService {
       }
     });
 
-    s.on('match:found', (d: { room: ServerRoom; role: 'host' | 'guest'; myMark: 'X' | 'O' }) => {
+    s.on('match:found', (d: { room: ServerRoom; role: 'host' | 'guest'; myMark: 'X' | 'O'; rejoinToken?: string }) => {
       this.searchingMatch.set(false);
       this.pendingMatch.set(null);
       this.opponentReconnecting.set(null);
       this.opponentLeftEvent.set(null);
       const hp = d.room.players.find(p => p.mark === 'X');
       const gp = d.room.players.find(p => p.mark === 'O');
-      this.game.store.patch({ room: { code: d.room.code, role: d.role } });
+      this.game.store.patch({ room: { code: d.room.code, role: d.role, rejoinToken: d.rejoinToken ?? null } });
       this.game.startGame(
         'mp',
         hp?.nickname || this.i18n.t('common.host'),
@@ -186,14 +158,19 @@ export class SocketService {
       this.toast.show(this.i18n.t('toast.matchFound'), 'success');
     });
 
-    s.on('room:created', (d: { room: ServerRoom }) => {
-      this.game.store.patch({ room: { code: d.room.code, role: 'host' }, screen: 'waiting' });
+    s.on('room:created', (d: { room: ServerRoom; rejoinToken?: string }) => {
+      this.game.store.patch({
+        room: { code: d.room.code, role: 'host', rejoinToken: d.rejoinToken ?? null },
+        screen: 'waiting',
+      });
       this.router.navigate(['/waiting']);
       this.toast.show(this.i18n.t('toast.roomCreated'), 'success');
     });
 
-    s.on('room:joined', (d: { room: ServerRoom }) => {
-      this.game.store.patch({ room: { code: d.room.code, role: 'guest' } });
+    s.on('room:joined', (d: { room: ServerRoom; rejoinToken?: string; role?: 'host' | 'guest' }) => {
+      this.game.store.patch({
+        room: { code: d.room.code, role: d.role ?? 'guest', rejoinToken: d.rejoinToken ?? null },
+      });
     });
 
     s.on('game:start', (d: { room: ServerRoom }) => {
@@ -268,6 +245,7 @@ export class SocketService {
       room: ServerRoom;
       myMark: 'X' | 'O';
       role: 'host' | 'guest';
+      rejoinToken?: string;
       lastMoveIndex?: number | null;
       result?: MoveResult | null;
     }) => {
@@ -281,7 +259,11 @@ export class SocketService {
       });
       this.game.store.patch({
         mode: d.room.status === 'waiting' ? null : 'mp',
-        room: { code: d.room.code, role: d.role },
+        room: {
+          code: d.room.code,
+          role: d.role,
+          rejoinToken: d.rejoinToken ?? this.game.store.room().rejoinToken ?? null,
+        },
         myMark: d.myMark,
         p1Name: hp?.nickname || this.i18n.t('common.host'),
         p2Name: gp?.nickname || this.i18n.t('common.guest'),
@@ -308,7 +290,7 @@ export class SocketService {
     });
 
     s.on('room:rejoin-failed', () => {
-      this.game.store.patch({ room: { code: null, role: null }, mode: null, gameActive: false });
+      this.game.store.patch({ room: { code: null, role: null, rejoinToken: null }, mode: null, gameActive: false });
       this.toast.show(this.i18n.t('toast.sessionExpired'), 'warning', 4000);
       this.router.navigate(['/menu']);
     });
@@ -411,12 +393,16 @@ export class SocketService {
 
   async rejoinRoom(code: string, nickname: string): Promise<boolean> {
     try {
+      const rejoinToken = this.game.store.room().rejoinToken;
+      if (!rejoinToken) {
+        this.game.store.patch({ room: { code: null, role: null, rejoinToken: null }, mode: null, gameActive: false });
+        this.router.navigate(['/menu']);
+        return false;
+      }
       await this.connect();
       this.socket.emit('room:rejoin', {
         code: code.toUpperCase().trim(),
-        nickname,
-        playerId: this.game.store.playerId,
-        mark: this.game.store.myMark(),
+        rejoinToken,
       });
       return true;
     } catch {

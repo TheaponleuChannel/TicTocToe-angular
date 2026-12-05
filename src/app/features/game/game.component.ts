@@ -208,7 +208,7 @@ export class GameComponent implements OnInit, OnDestroy {
     const aiLabel = this.i18n.t('common.ai');
     this.store.patch({
       mode: 'ai',
-      room: { code: null, role: null },
+      room: { code: null, role: null, rejoinToken: null },
       p1Name: s.myMark === 'X' ? s.p1Name : aiLabel,
       p2Name: s.myMark === 'O' ? s.p2Name : aiLabel,
       gameActive: true,
@@ -226,7 +226,7 @@ export class GameComponent implements OnInit, OnDestroy {
     if (s.mode === 'mp' && s.room.code) this.socket.leaveRoom(s.room.code);
     this.socket.opponentLeftEvent.set(null);
     this.showOpponentLeftModal = false;
-    this.store.patch({ room: { code: null, role: null }, mode: null, gameActive: false });
+    this.store.patch({ room: { code: null, role: null, rejoinToken: null }, mode: null, gameActive: false });
     this.router.navigate(['/menu']);
   }
 

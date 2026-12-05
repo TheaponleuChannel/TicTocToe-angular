@@ -25,7 +25,7 @@
             "inlineStyleLanguage": "scss",
             "assets": [{ "glob": "**/*", "input": "public" }],
             "styles":  ["src/styles.scss"],
-            "scripts": []
+            "scripts": ["node_modules/socket.io/client-dist/socket.io.min.js"]
           },
           "configurations": {
             "production": {

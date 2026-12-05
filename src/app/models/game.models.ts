@@ -56,8 +56,9 @@ export interface ScoreBoard {
 }
 
 export interface RoomInfo {
-  code: string | null;
-  role: RoomRole;
+  code:         string | null;
+  role:         RoomRole;
+  rejoinToken?: string | null;
 }
 
 export interface MoveResult {
